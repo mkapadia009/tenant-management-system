@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../../../lib/api';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText } from 'lucide-react';
+import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText, Key, Lock, RefreshCw, Copy, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 
 import CommissionForm from '../../../../components/CommissionForm';
@@ -23,6 +23,35 @@ export default function ClientDetailsPage() {
     const [loading, setLoading] = useState(true);
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
     const [isAddonModalOpen, setIsAddonModalOpen] = useState(false);
+    const [showApiKey, setShowApiKey] = useState(false);
+    const [showWebhookSecret, setShowWebhookSecret] = useState(false);
+    const [regenerating, setRegenerating] = useState(false);
+
+    const handleRegenerateKeys = async () => {
+        if (!confirm('Are you sure? This will invalidate existing keys immediately.')) return;
+        setRegenerating(true);
+        try {
+            const response = await api.post(`/clients/${id}/regenerate-keys`);
+            // Update client with new keys
+            setClient((prev: any) => ({
+                ...prev,
+                externalApiKey: response.data.externalApiKey,
+                webhookSecret: response.data.webhookSecret
+            }));
+            setShowApiKey(true); // Reveal new keys temporarily
+            setShowWebhookSecret(true);
+        } catch (error) {
+            console.error('Failed to regenerate keys', error);
+            alert('Failed to regenerate keys');
+        } finally {
+            setRegenerating(false);
+        }
+    };
+
+    const copyToClipboard = (text: string) => {
+        navigator.clipboard.writeText(text);
+        // Could show toast here
+    };
 
     const fetchClient = useCallback(async () => {
         try {
@@ -173,6 +202,79 @@ export default function ClientDetailsPage() {
                                 ) : (
                                     <div className="text-slate-500 italic text-sm">No instances assigned</div>
                                 )}
+                            </CardContent>
+                        </Card>
+
+                        {/* Credentials Card */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-lg flex items-center gap-2">
+                                    <Key className="w-5 h-5 text-slate-500" /> Integration Credentials
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                {/* API Key */}
+                                <div className="space-y-1">
+                                    <label className="text-xs font-semibold text-slate-500 uppercase">External API Key (Outbound)</label>
+                                    <div className="flex items-center gap-2">
+                                        <div className="flex-1 p-2 bg-slate-100 rounded text-sm font-mono break-all relative group">
+                                            {client.externalApiKey ? (
+                                                showApiKey ? client.externalApiKey : '••••••••••••••••••••••••'
+                                            ) : (
+                                                <span className="text-slate-400 italic">Not generated</span>
+                                            )}
+                                        </div>
+                                        {client.externalApiKey && (
+                                            <>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowApiKey(!showApiKey)}>
+                                                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                </Button>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => copyToClipboard(client.externalApiKey)}>
+                                                    <Copy className="w-4 h-4" />
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Webhook Secret */}
+                                <div className="space-y-1">
+                                    <label className="text-xs font-semibold text-slate-500 uppercase">Webhook Secret (Inbound)</label>
+                                    <div className="flex items-center gap-2">
+                                        <div className="flex-1 p-2 bg-slate-100 rounded text-sm font-mono break-all">
+                                            {client.webhookSecret ? (
+                                                showWebhookSecret ? client.webhookSecret : '••••••••••••••••••••••••'
+                                            ) : (
+                                                <span className="text-slate-400 italic">Not generated</span>
+                                            )}
+                                        </div>
+                                        {client.webhookSecret && (
+                                            <>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowWebhookSecret(!showWebhookSecret)}>
+                                                    {showWebhookSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                                </Button>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => copyToClipboard(client.webhookSecret)}>
+                                                    <Copy className="w-4 h-4" />
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="pt-4 mt-2 border-t">
+                                    <Button
+                                        variant="outline"
+                                        className="w-full text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                                        onClick={handleRegenerateKeys}
+                                        disabled={regenerating}
+                                    >
+                                        {regenerating ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
+                                        Regenerate Keys
+                                    </Button>
+                                    <p className="text-xs text-slate-500 mt-2 text-center">
+                                        Warning: Old keys will stop working immediately.
+                                    </p>
+                                </div>
                             </CardContent>
                         </Card>
                     </div>

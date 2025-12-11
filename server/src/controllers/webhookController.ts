@@ -17,13 +17,6 @@ interface ExternalTransactionPayload {
 
 export const handleExternalTransaction = async (req: Request, res: Response): Promise<void> => {
     try {
-        // 1. Check Secret
-        const secret = req.headers['x-webhook-secret'];
-        if (secret !== WEBHOOK_SECRET) {
-            res.status(401).json({ status: 'error', message: 'Invalid source' });
-            return;
-        }
-
         // 2. Validate Payload
         // Simple manual validation, could use Zod/Joi
         const payload = req.body as ExternalTransactionPayload;
@@ -37,6 +30,17 @@ export const handleExternalTransaction = async (req: Request, res: Response): Pr
         const client = await prisma.client.findUnique({ where: { id: tenantId } });
         if (!client) {
             res.status(404).json({ status: 'error', message: 'Tenant not found' });
+            return;
+        }
+
+        // 1. Check Secret (Per Tenant)
+        const secret = req.headers['x-webhook-secret'];
+        // Fallback to global only if client has no specific secret (migration path), or strictly enforce client secret.
+        // User request: "each client... will have their own... secret".
+        const expectedSecret = client.webhookSecret || WEBHOOK_SECRET;
+
+        if (secret !== expectedSecret) {
+            res.status(401).json({ status: 'error', message: 'Invalid source/secret' });
             return;
         }
 

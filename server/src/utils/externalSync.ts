@@ -121,6 +121,15 @@ export const syncSaasConfig = async (clientId: string, userId?: string) => {
 
         // 3. Determine Target URL
         const targetUrl = client.externalApiUrl || EXTERNAL_API_URL;
+        // const apiUrl = `${targetUrl}/admin/tms/store`;
+        // Use client specific key if available, else fallback (though fallback is deprecated)
+        // Actually, schema.prisma has externalApiKey nullable, so we should check.
+        // If no key, maybe fail or fallback? For now, we'll try to use global secret if per-client missing,
+        // but user request implies we MUST use per-client.
+
+        const apiKey = client.externalApiKey || SECRET_KEY;
+        const basicAuth = Buffer.from(apiKey).toString('base64');
+
         const apiUrl = `${targetUrl}/admin/tms/store`;
 
         console.log(`[Sync] Sending SaaS Config for Client ${clientId} to ${apiUrl}...`);
@@ -129,7 +138,7 @@ export const syncSaasConfig = async (clientId: string, userId?: string) => {
         const response = await axios.post(apiUrl, payload, {
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Basic ${Buffer.from(SECRET_KEY).toString('base64')}`,
+                'Authorization': `Basic ${basicAuth}`,
                 'x-tenant-id': clientId
             }
         });

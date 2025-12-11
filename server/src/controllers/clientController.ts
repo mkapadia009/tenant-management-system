@@ -1,7 +1,11 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { randomBytes } from 'crypto';
 
 const prisma = new PrismaClient();
+
+// Helper to generate secure keys
+const generateKey = (prefix: string) => `${prefix}_${randomBytes(24).toString('hex')}`;
 
 export const getClients = async (req: Request, res: Response): Promise<void> => {
     console.log('getClients called');
@@ -13,7 +17,13 @@ export const getClients = async (req: Request, res: Response): Promise<void> => 
                 }
             }
         });
-        res.json(clients);
+        // Mask keys in list view
+        const safeClients = clients.map(c => ({
+            ...c,
+            externalApiKey: c.externalApiKey ? `${c.externalApiKey.substring(0, 8)}...` : null,
+            webhookSecret: c.webhookSecret ? `${c.webhookSecret.substring(0, 8)}...` : null,
+        }));
+        res.json(safeClients);
     } catch (error) {
         console.error('Error fetching clients:', error);
         res.status(500).json({ message: 'Server error', error });
@@ -57,6 +67,9 @@ export const getClient = async (req: Request, res: Response): Promise<void> => {
             take: 20
         });
 
+        // Do NOT mask keys here - the details page needs to show them (usually behind a toggle in FE)
+        // Or send them masked and have a separate reveal endpoint? 
+        // For MVP/Admin dashboard, sending them to the frontend is acceptable as long as FE handles masking.
         res.json({ ...client, auditLogs });
     } catch (error) {
         console.error('Error fetching client:', error);
@@ -77,6 +90,10 @@ export const createClient = async (req: Request, res: Response): Promise<void> =
         const safeFlatRate = commissionFlatRate && commissionFlatRate !== '' ? commissionFlatRate : null;
         const safeTriggerThreshold = commissionTriggerThreshold && commissionTriggerThreshold !== '' ? commissionTriggerThreshold : null;
 
+        // Generate Keys
+        const externalApiKey = generateKey('sk_test');
+        const webhookSecret = generateKey('whsec');
+
         const result = await prisma.$transaction(async (prisma) => {
             // 1. Create Client
             const newClient = await prisma.client.create({
@@ -88,9 +105,12 @@ export const createClient = async (req: Request, res: Response): Promise<void> =
                     taxId,
                     companyName,
                     logo,
-                    externalApiUrl
+                    externalApiUrl,
+                    externalApiKey,
+                    webhookSecret
                 }
             });
+
 
             // 2. Create Commission Configuration if provided
             if (commissionModel && commissionType) {
@@ -210,8 +230,47 @@ export const deleteClient = async (req: Request, res: Response): Promise<void> =
     try {
         const { id } = req.params;
         await prisma.client.delete({ where: { id } });
-        res.json({ message: 'Client deleted' });
+        res.status(204).send();
     } catch (error) {
+        console.error('Error deleting client:', error);
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+
+export const regenerateClientKeys = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { id } = req.params;
+
+        const externalApiKey = generateKey('sk_test');
+        const webhookSecret = generateKey('whsec');
+
+        const updatedClient = await prisma.client.update({
+            where: { id },
+            data: {
+                externalApiKey,
+                webhookSecret
+            }
+        });
+
+        // Log this action
+        await prisma.auditLog.create({
+            data: {
+                action: 'KEYS_REGENERATED',
+                entity: 'Client',
+                entityId: id,
+                userId: 'system', // or from req.user
+                details: { message: 'Integration keys regenerated' },
+                timestamp: new Date()
+            }
+        });
+
+        res.json({
+            message: 'Keys regenerated successfully',
+            externalApiKey: updatedClient.externalApiKey,
+            webhookSecret: updatedClient.webhookSecret
+        });
+    } catch (error) {
+        console.error('Error regenerating keys:', error);
         res.status(500).json({ message: 'Server error', error });
     }
 };
