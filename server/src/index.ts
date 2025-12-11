@@ -32,6 +32,8 @@ app.use('/api/ledger', ledgerRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/webhooks', webhookRoutes);
+import integrationRoutes from './routes/integrationRoutes';
+app.use('/api/integration', integrationRoutes);
 
 app.get('/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date() });

@@ -106,7 +106,7 @@ export const createClient = async (req: Request, res: Response): Promise<void> =
                     companyName,
                     logo,
                     externalApiUrl,
-                    externalApiKey,
+                    // externalApiKey is now manually set
                     webhookSecret
                 }
             });
@@ -200,7 +200,7 @@ import { syncSaasConfig } from '../utils/externalSync';
 export const updateClient = async (req: Request, res: Response): Promise<void> => {
     try {
         const { id } = req.params;
-        const { name, email, phone, address, taxId, status, externalApiUrl } = req.body;
+        const { name, email, phone, address, taxId, status, externalApiUrl, externalApiKey } = req.body;
         const updatedClient = await prisma.client.update({
             where: { id },
             data: {
@@ -210,7 +210,8 @@ export const updateClient = async (req: Request, res: Response): Promise<void> =
                 address,
                 taxId,
                 status,
-                externalApiUrl
+                externalApiUrl,
+                externalApiKey // Allow manual update
             }
         });
 
@@ -241,13 +242,11 @@ export const regenerateClientKeys = async (req: Request, res: Response): Promise
     try {
         const { id } = req.params;
 
-        const externalApiKey = generateKey('sk_test');
         const webhookSecret = generateKey('whsec');
 
         const updatedClient = await prisma.client.update({
             where: { id },
             data: {
-                externalApiKey,
                 webhookSecret
             }
         });
@@ -255,18 +254,17 @@ export const regenerateClientKeys = async (req: Request, res: Response): Promise
         // Log this action
         await prisma.auditLog.create({
             data: {
-                action: 'KEYS_REGENERATED',
+                action: 'WEBHOOK_SECRET_REGENERATED',
                 entity: 'Client',
                 entityId: id,
-                userId: 'system', // or from req.user
-                details: { message: 'Integration keys regenerated' },
+                userId: (req as any).user?.userId, // Use actual admin ID
+                details: { message: 'Webhook secret regenerated' },
                 timestamp: new Date()
             }
         });
 
         res.json({
-            message: 'Keys regenerated successfully',
-            externalApiKey: updatedClient.externalApiKey,
+            message: 'Webhook Secret regenerated successfully',
             webhookSecret: updatedClient.webhookSecret
         });
     } catch (error) {

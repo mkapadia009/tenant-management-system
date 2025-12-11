@@ -5,6 +5,7 @@ import api from '../../../../lib/api';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText, Key, Lock, RefreshCw, Copy, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
+import { Input } from '../../../../components/ui/input';
 
 import CommissionForm from '../../../../components/CommissionForm';
 import AssignPlanModal from '../../../../components/AssignPlanModal';
@@ -26,6 +27,8 @@ export default function ClientDetailsPage() {
     const [showApiKey, setShowApiKey] = useState(false);
     const [showWebhookSecret, setShowWebhookSecret] = useState(false);
     const [regenerating, setRegenerating] = useState(false);
+    const [newExternalKey, setNewExternalKey] = useState('');
+    const [savingKey, setSavingKey] = useState(false);
 
     const handleRegenerateKeys = async () => {
         if (!confirm('Are you sure? This will invalidate existing keys immediately.')) return;
@@ -35,16 +38,30 @@ export default function ClientDetailsPage() {
             // Update client with new keys
             setClient((prev: any) => ({
                 ...prev,
-                externalApiKey: response.data.externalApiKey,
                 webhookSecret: response.data.webhookSecret
             }));
-            setShowApiKey(true); // Reveal new keys temporarily
             setShowWebhookSecret(true);
         } catch (error) {
-            console.error('Failed to regenerate keys', error);
-            alert('Failed to regenerate keys');
+            console.error('Failed to regenerate secret', error);
+            alert('Failed to regenerate Webhook Secret');
         } finally {
             setRegenerating(false);
+        }
+    };
+
+    const handleSaveKey = async () => {
+        setSavingKey(true);
+        try {
+            const response = await api.put(`/clients/${id}`, {
+                externalApiKey: newExternalKey
+            });
+            setClient((prev: any) => ({ ...prev, externalApiKey: newExternalKey }));
+            // toast.success('External API Key updated');
+        } catch (error) {
+            console.error('Failed to save key', error);
+            alert('Failed to save API Key');
+        } finally {
+            setSavingKey(false);
         }
     };
 
@@ -57,6 +74,7 @@ export default function ClientDetailsPage() {
         try {
             const response = await api.get(`/clients/${id}`);
             setClient(response.data);
+            setNewExternalKey(response.data.externalApiKey || '');
         } catch (error) {
             console.error('Failed to fetch client details', error);
         } finally {
@@ -215,26 +233,33 @@ export default function ClientDetailsPage() {
                             <CardContent className="space-y-4">
                                 {/* API Key */}
                                 <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-slate-500 uppercase">External API Key (Outbound)</label>
+                                    <label className="text-xs font-semibold text-slate-500 uppercase">External API Key (Outbound) - Manual Entry</label>
                                     <div className="flex items-center gap-2">
-                                        <div className="flex-1 p-2 bg-slate-100 rounded text-sm font-mono break-all relative group">
-                                            {client.externalApiKey ? (
-                                                showApiKey ? client.externalApiKey : '••••••••••••••••••••••••'
-                                            ) : (
-                                                <span className="text-slate-400 italic">Not generated</span>
-                                            )}
+                                        <div className="relative flex-1">
+                                            <Input
+                                                type={showApiKey ? "text" : "password"}
+                                                value={newExternalKey}
+                                                onChange={(e) => setNewExternalKey(e.target.value)}
+                                                className="pr-10 font-mono"
+                                                placeholder="Enter offline shared key..."
+                                            />
+                                            <button
+                                                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                                                onClick={() => setShowApiKey(!showApiKey)}
+                                            >
+                                                {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                            </button>
                                         </div>
-                                        {client.externalApiKey && (
-                                            <>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowApiKey(!showApiKey)}>
-                                                    {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                                </Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => copyToClipboard(client.externalApiKey)}>
-                                                    <Copy className="w-4 h-4" />
-                                                </Button>
-                                            </>
-                                        )}
+                                        <Button
+                                            onClick={handleSaveKey}
+                                            disabled={savingKey || newExternalKey === client.externalApiKey}
+                                        >
+                                            {savingKey ? 'Saving...' : 'Save'}
+                                        </Button>
                                     </div>
+                                    <p className="text-xs text-slate-400">
+                                        Enter the key provided by the external platform here.
+                                    </p>
                                 </div>
 
                                 {/* Webhook Secret */}
@@ -269,10 +294,10 @@ export default function ClientDetailsPage() {
                                         disabled={regenerating}
                                     >
                                         {regenerating ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
-                                        Regenerate Keys
+                                        Regenerate Webhook Secret
                                     </Button>
                                     <p className="text-xs text-slate-500 mt-2 text-center">
-                                        Warning: Old keys will stop working immediately.
+                                        Warning: The old secret will stop working immediately.
                                     </p>
                                 </div>
                             </CardContent>
