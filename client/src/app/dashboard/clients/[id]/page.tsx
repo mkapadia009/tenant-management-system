@@ -1,0 +1,260 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from 'react';
+import api from '../../../../lib/api';
+import { useParams } from 'next/navigation';
+import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText } from 'lucide-react';
+import Link from 'next/link';
+
+import CommissionForm from '../../../../components/CommissionForm';
+import AssignPlanModal from '../../../../components/AssignPlanModal';
+import AssignAddonModal from '../../../../components/AssignAddonModal';
+import AuditLogViewer from '../../../../components/AuditLogViewer';
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../components/ui/tabs';
+import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
+import { Button } from '../../../../components/ui/button';
+import { Badge } from '../../../../components/ui/badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../../../components/ui/table';
+
+export default function ClientDetailsPage() {
+    const { id } = useParams();
+    const [client, setClient] = useState<any>(null);
+    const [loading, setLoading] = useState(true);
+    const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+    const [isAddonModalOpen, setIsAddonModalOpen] = useState(false);
+
+    const fetchClient = useCallback(async () => {
+        try {
+            const response = await api.get(`/clients/${id}`);
+            setClient(response.data);
+        } catch (error) {
+            console.error('Failed to fetch client details', error);
+        } finally {
+            setLoading(false);
+        }
+    }, [id]);
+
+    useEffect(() => {
+        if (id) fetchClient();
+    }, [id, fetchClient]);
+
+    if (loading) return <div className="p-8 text-center text-gray-500">Loading details...</div>;
+    if (!client) return <div className="p-8 text-center text-red-500">Client not found</div>;
+
+    return (
+        <div className="space-y-6">
+            <div className="flex items-center gap-4">
+                <Link href="/dashboard/clients">
+                    <Button variant="ghost" size="icon">
+                        <ArrowLeft className="w-5 h-5" />
+                    </Button>
+                </Link>
+                <h2 className="text-3xl font-bold tracking-tight text-slate-900">{client.name}</h2>
+            </div>
+
+            <Tabs defaultValue="overview" className="space-y-6">
+                <TabsList>
+                    <TabsTrigger value="overview">Overview</TabsTrigger>
+                    <TabsTrigger value="finance">Finance</TabsTrigger>
+                    <TabsTrigger value="commission">Commission</TabsTrigger>
+                    <TabsTrigger value="audit">Audit Logs</TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="overview">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        {/* Client Info */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-lg flex items-center gap-2">
+                                    <User className="w-5 h-5 text-slate-500" /> Client Details
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="flex items-center gap-3 text-slate-600">
+                                    <Mail className="w-4 h-4" /> {client.email}
+                                </div>
+                                <div className="flex items-center gap-3 text-slate-600">
+                                    <Phone className="w-4 h-4" /> {client.phone || 'N/A'}
+                                </div>
+                                <div className="flex items-center gap-3 text-slate-600">
+                                    <MapPin className="w-4 h-4" /> {client.address || 'N/A'}
+                                </div>
+                                <div className="text-sm text-slate-500 pt-4 border-t">
+                                    Created: {new Date(client.createdAt).toLocaleDateString()}
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <div className="space-y-6">
+                            {/* Subscriptions */}
+                            <Card>
+                                <CardHeader className="justify-between flex-row items-center">
+                                    <CardTitle className="text-lg flex items-center gap-2">
+                                        <CreditCard className="w-5 h-5 text-slate-500" /> Subscriptions
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    {client.subscriptions && client.subscriptions.length > 0 ? (
+                                        client.subscriptions.map((sub: any) => (
+                                            <div key={sub.id} className="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                                                <div className="font-semibold text-indigo-700">{sub.plan.name}</div>
+                                                <div className="flex justify-between items-center mt-2">
+                                                    <Badge variant={sub.status === 'ACTIVE' ? 'success' : 'secondary'}>
+                                                        {sub.status}
+                                                    </Badge>
+                                                    <span className="text-xs text-slate-500">
+                                                        {sub.endDate ? `Ends: ${new Date(sub.endDate).toLocaleDateString()}` : 'Auto-renew'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="text-slate-500 italic text-sm">No active subscriptions</div>
+                                    )}
+                                    <Button variant="outline" className="w-full" onClick={() => setIsAssignModalOpen(true)}>
+                                        + Assign Plan
+                                    </Button>
+                                </CardContent>
+                            </Card>
+
+                            {/* Addons */}
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-lg flex items-center gap-2">
+                                        <Database className="w-5 h-5 text-slate-500" /> Addons
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    {client.addons && client.addons.length > 0 ? (
+                                        client.addons.map((clientAddon: any) => (
+                                            <div key={clientAddon.id} className="p-4 bg-slate-50 rounded-lg border border-slate-100">
+                                                <div className="font-semibold text-indigo-700">{clientAddon.addon.name}</div>
+                                                <div className="flex justify-between items-center mt-2">
+                                                    <Badge variant={clientAddon.status === 'ACTIVE' ? 'success' : 'secondary'}>
+                                                        {clientAddon.status}
+                                                    </Badge>
+                                                    <span className="text-xs text-slate-500">
+                                                        {clientAddon.endDate ? `Ends: ${new Date(clientAddon.endDate).toLocaleDateString()}` : 'Never'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <div className="text-slate-500 italic text-sm">No active addons</div>
+                                    )}
+                                    <Button variant="outline" className="w-full" onClick={() => setIsAddonModalOpen(true)}>
+                                        + Assign Addon
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        </div>
+
+                        {/* Instances */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-lg flex items-center gap-2">
+                                    <Database className="w-5 h-5 text-slate-500" /> Instances
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-3">
+                                {client.instances && client.instances.length > 0 ? (
+                                    client.instances.map((instance: any) => (
+                                        <div key={instance.id} className="flex justify-between items-center p-3 bg-slate-50 rounded border border-slate-100">
+                                            <div>
+                                                <div className="font-medium text-slate-900">{instance.name}</div>
+                                                <div className="text-xs text-slate-500">{instance.ipAddress || 'No IP'}</div>
+                                            </div>
+                                            <Badge variant={instance.status === 'RUNNING' ? 'success' : 'warning'}>
+                                                {instance.status}
+                                            </Badge>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div className="text-slate-500 italic text-sm">No instances assigned</div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </div>
+                </TabsContent>
+
+                <TabsContent value="finance">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Transaction Ledger</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {client.ledger && client.ledger.length > 0 ? (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Date</TableHead>
+                                            <TableHead>Description</TableHead>
+                                            <TableHead>Type</TableHead>
+                                            <TableHead className="text-right">Amount</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {client.ledger.map((tx: any) => (
+                                            <TableRow key={tx.id}>
+                                                <TableCell>{new Date(tx.transactionDate).toLocaleDateString()}</TableCell>
+                                                <TableCell>{tx.description}</TableCell>
+                                                <TableCell>
+                                                    <Badge variant={tx.type === 'CREDIT' ? 'success' : 'destructive'}>
+                                                        {tx.type}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="text-right font-mono">₹{Number(tx.amount).toFixed(2)}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            ) : (
+                                <div className="text-slate-500 italic py-4 text-center">No transactions recorded</div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="commission">
+                    <CommissionForm clientId={id as string} />
+                </TabsContent>
+
+                <TabsContent value="audit">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-lg flex items-center gap-2">
+                                <FileText className="w-5 h-5 text-slate-500" /> Audit Logs
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <AuditLogViewer logs={client.auditLogs || []} />
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
+
+            {isAssignModalOpen && (
+                <AssignPlanModal
+                    clientId={id as string}
+                    onClose={() => setIsAssignModalOpen(false)}
+                    onSuccess={() => {
+                        setIsAssignModalOpen(false);
+                        fetchClient();
+                    }}
+                />
+            )}
+
+            {isAddonModalOpen && (
+                <AssignAddonModal
+                    clientId={id as string}
+                    onClose={() => setIsAddonModalOpen(false)}
+                    onSuccess={() => {
+                        setIsAddonModalOpen(false);
+                        fetchClient();
+                    }}
+                />
+            )}
+        </div>
+    );
+}

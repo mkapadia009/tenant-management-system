@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  DEVOPS
+  USER
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  auditLogs AuditLog[]
+}
+
+model Client {
+  id            String   @id @default(uuid())
+  name          String
+  companyName   String?
+  logo          String?
+  email         String   @unique
+  phone         String?
+  address       String?
+  taxId         String?
+  externalApiUrl String?  // Specific SaaS API URL for this client
+  status        String   @default("ACTIVE") // ACTIVE, INACTIVE
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  customers     Customer[]
+  subscriptions ClientSubscription[]
+  addons        ClientAddon[]
+  instances     Instance[]
+  ledger        Ledger[]
+  transactions  Transaction[]
+  commissionConfig CommissionConfig?
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id])
+  name      String
+  email     String
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SubscriptionPlan {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  systemName  String?  // Internal identifier for external sync
+  description String?
+  price       Decimal
+  currency    String   @default("INR")
+  interval    String   // MONTHLY, YEARLY
+  features    Json?    // Custom rules/limits (e.g., {"create_deals": {"limit": 5}})
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  subscriptions ClientSubscription[]
+}
+
+model Addon {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  systemName  String?  // Internal identifier
+  description String?
+  price       Decimal
+  currency    String   @default("INR")
+  features    Json?    // Custom rules/limits
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  clientAddons ClientAddon[]
+}
+
+model ClientSubscription {
+  id                 String           @id @default(uuid())
+  clientId           String
+  client             Client           @relation(fields: [clientId], references: [id])
+  planId             String
+  plan               SubscriptionPlan @relation(fields: [planId], references: [id])
+  startDate          DateTime
+  endDate            DateTime?
+  status             String           // ACTIVE, CANCELLED, EXPIRED
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+}
+
+model ClientAddon {
+  id        String   @id @default(uuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id])
+  addonId   String
+  addon     Addon    @relation(fields: [addonId], references: [id])
+  startDate DateTime
+  endDate   DateTime?
+  status    String   // ACTIVE, CANCELLED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Instance {
+  id           String   @id @default(uuid())
+  clientId     String?
+  client       Client?  @relation(fields: [clientId], references: [id])
+  name         String
+  ipAddress    String?
+  status       String   // PROVISIONING, RUNNING, STOPPED, TERMINATED
+  assignedTo   String?  // Could be User ID of DevOps
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Ledger {
+  id          String   @id @default(uuid())
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id])
+  description String
+  amount      Decimal
+  type        String   // CREDIT, DEBIT
+  transactionDate DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  timestamp DateTime @default(now())
+}
+
+enum CommissionModel {
+  PER_TRANSACTION
+  DEAL_CLOSURE
+}
+
+enum CommissionType {
+  FLAT_PERCENTAGE
+  FLAT_FEE
+  TIERED_PERCENTAGE
+  TIERED_FEE
+}
+
+model CommissionConfig {
+  id              String          @id @default(uuid())
+  clientId        String          @unique
+  client          Client          @relation(fields: [clientId], references: [id])
+  model           CommissionModel
+  type            CommissionType
+  flatRate        Decimal?        // For Flat Fee or Flat Percentage
+  triggerThreshold Decimal?       // For Deal Closure (default 100%)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  slabs           CommissionSlab[]
+}
+
+model CommissionSlab {
+  id            String           @id @default(uuid())
+  configId      String
+  config        CommissionConfig @relation(fields: [configId], references: [id], onDelete: Cascade)
+  minAmount     Decimal
+  maxAmount     Decimal?         // Null means "and above"
+  value         Decimal          // Percentage or Fee depending on type
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
+
+enum TransactionType {
+  PAYMENT
+  REFUND
+  CHARGE
+  DISCOUNT
+  ADJ_CREDIT
+  ADJ_DEBIT
+}
+
+enum TransactionStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum TransactionMethod {
+  BANK_TRANSFER
+  CASH
+  UPI
+  CHECK
+  ONLINE
+  OTHER
+}
+
+model Transaction {
+  id              String            @id @default(uuid())
+  clientId        String
+  client          Client            @relation(fields: [clientId], references: [id])
+  amount          Decimal
+  type            TransactionType
+  method          TransactionMethod
+  status          TransactionStatus @default(DRAFT)
+  description     String?
+  externalId      String?           @unique // For identifying external transactions (e.g. order_id)
+  metadata        Json?             // Stores raw payload from external webhook
+  transactionDate DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+}
