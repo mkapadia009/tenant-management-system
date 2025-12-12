@@ -62,13 +62,13 @@ export default function EditClientPage() {
                 <Link href="/dashboard/clients" className="text-gray-600 hover:text-gray-700">
                     <ArrowLeft className="w-5 h-5" />
                 </Link>
-                <h2 className="text-2xl font-bold text-gray-800">Edit Client</h2>
+                <h2 className="text-2xl font-bold text-gray-800">Edit Tenant</h2>
             </div>
 
             <div className="bg-white rounded-lg shadow p-6 max-w-2xl">
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">Client Name</label>
+                        <label className="block text-sm font-medium text-gray-700">Tenant Name</label>
                         <input
                             type="text"
                             required

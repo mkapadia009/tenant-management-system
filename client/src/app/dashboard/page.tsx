@@ -20,7 +20,7 @@ export default function Dashboard() {
                 // For now, let's just use dummy data logic or assume api.get('/dashboard/stats') exists
                 // If not, we can fetch clients and calculate locally for MVP
                 const clientsRes = await api.get('/clients');
-                const clients = clientsRes.data;
+                const clients = Array.isArray(clientsRes.data) ? clientsRes.data : [];
                 const totalClients = clients.length;
                 const activeInstances = clients.reduce((acc: number, c: any) => acc + (c._count?.instances || 0), 0);
 
@@ -45,7 +45,7 @@ export default function Dashboard() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Total Clients</CardTitle>
+                        <CardTitle className="text-sm font-medium">Total Tenants</CardTitle>
                         <Users className="h-4 w-4 text-muted-foreground" />
                     </CardHeader>
                     <CardContent>
@@ -98,7 +98,7 @@ export default function Dashboard() {
                         <div className="space-y-4">
                             <div className="flex items-center">
                                 <Activity className="w-4 h-4 mr-2 text-indigo-500" />
-                                <span className="text-sm">Client X updated subscription</span>
+                                <span className="text-sm">Tenant X updated subscription</span>
                                 <span className="ml-auto text-xs text-gray-500">2m ago</span>
                             </div>
                             <div className="flex items-center">

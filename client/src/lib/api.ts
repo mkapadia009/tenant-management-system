@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: 'http://localhost:3001/api',
+    baseURL: 'https://hypermagically-unboyish-columbus.ngrok-free.dev/api',
 });
 
 api.interceptors.request.use((config) => {
@@ -9,6 +9,8 @@ api.interceptors.request.use((config) => {
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
     }
+    // Specific header to bypass ngrok browser warning for API calls
+    config.headers['ngrok-skip-browser-warning'] = 'true';
     return config;
 });
 

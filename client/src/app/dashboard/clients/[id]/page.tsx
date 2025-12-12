@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../../../lib/api';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText, Key, Lock, RefreshCw, Copy, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText, Key, Lock, RefreshCw, Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { Input } from '../../../../components/ui/input';
 
@@ -70,6 +70,28 @@ export default function ClientDetailsPage() {
         // Could show toast here
     };
 
+    const handleDeleteSubscription = async (subId: string) => {
+        if (!confirm('Are you sure you want to remove this subscription?')) return;
+        try {
+            await api.delete(`/clients/${id}/subscriptions/${subId}`);
+            fetchClient();
+        } catch (error) {
+            console.error('Failed to remove subscription', error);
+            alert('Failed to remove subscription');
+        }
+    };
+
+    const handleDeleteAddon = async (addonId: string) => {
+        if (!confirm('Are you sure you want to remove this addon?')) return;
+        try {
+            await api.delete(`/clients/${id}/addons/${addonId}`);
+            fetchClient();
+        } catch (error) {
+            console.error('Failed to remove addon', error);
+            alert('Failed to remove addon');
+        }
+    };
+
     const fetchClient = useCallback(async () => {
         try {
             const response = await api.get(`/clients/${id}`);
@@ -87,7 +109,7 @@ export default function ClientDetailsPage() {
     }, [id, fetchClient]);
 
     if (loading) return <div className="p-8 text-center text-gray-500">Loading details...</div>;
-    if (!client) return <div className="p-8 text-center text-red-500">Client not found</div>;
+    if (!client) return <div className="p-8 text-center text-red-500">Tenant not found</div>;
 
     return (
         <div className="space-y-6">
@@ -114,7 +136,7 @@ export default function ClientDetailsPage() {
                         <Card>
                             <CardHeader>
                                 <CardTitle className="text-lg flex items-center gap-2">
-                                    <User className="w-5 h-5 text-slate-500" /> Client Details
+                                    <User className="w-5 h-5 text-slate-700" /> Tenant Details
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
@@ -127,7 +149,7 @@ export default function ClientDetailsPage() {
                                 <div className="flex items-center gap-3 text-slate-600">
                                     <MapPin className="w-4 h-4" /> {client.address || 'N/A'}
                                 </div>
-                                <div className="text-sm text-slate-500 pt-4 border-t">
+                                <div className="text-sm text-slate-700 pt-4 border-t">
                                     Created: {new Date(client.createdAt).toLocaleDateString()}
                                 </div>
                             </CardContent>
@@ -138,26 +160,31 @@ export default function ClientDetailsPage() {
                             <Card>
                                 <CardHeader className="justify-between flex-row items-center">
                                     <CardTitle className="text-lg flex items-center gap-2">
-                                        <CreditCard className="w-5 h-5 text-slate-500" /> Subscriptions
+                                        <CreditCard className="w-5 h-5 text-slate-700" /> Subscriptions
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
                                     {client.subscriptions && client.subscriptions.length > 0 ? (
                                         client.subscriptions.map((sub: any) => (
-                                            <div key={sub.id} className="p-4 bg-slate-50 rounded-lg border border-slate-100">
-                                                <div className="font-semibold text-indigo-700">{sub.plan.name}</div>
-                                                <div className="flex justify-between items-center mt-2">
-                                                    <Badge variant={sub.status === 'ACTIVE' ? 'success' : 'secondary'}>
-                                                        {sub.status}
-                                                    </Badge>
-                                                    <span className="text-xs text-slate-500">
-                                                        {sub.endDate ? `Ends: ${new Date(sub.endDate).toLocaleDateString()}` : 'Auto-renew'}
-                                                    </span>
+                                            <div key={sub.id} className="p-4 bg-slate-50 rounded-lg border border-slate-100 flex justify-between items-start">
+                                                <div className="flex-1">
+                                                    <div className="font-semibold text-indigo-700">{sub.plan.name}</div>
+                                                    <div className="flex justify-between items-center mt-2">
+                                                        <Badge variant={sub.status === 'ACTIVE' ? 'success' : 'secondary'}>
+                                                            {sub.status}
+                                                        </Badge>
+                                                        <span className="text-xs text-slate-700 mr-2">
+                                                            {sub.endDate ? `Ends: ${new Date(sub.endDate).toLocaleDateString()}` : 'Auto-renew'}
+                                                        </span>
+                                                    </div>
                                                 </div>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => handleDeleteSubscription(sub.id)}>
+                                                    <Trash2 className="w-4 h-4" />
+                                                </Button>
                                             </div>
                                         ))
                                     ) : (
-                                        <div className="text-slate-500 italic text-sm">No active subscriptions</div>
+                                        <div className="text-slate-700 italic text-sm">No active subscriptions</div>
                                     )}
                                     <Button variant="outline" className="w-full" onClick={() => setIsAssignModalOpen(true)}>
                                         + Assign Plan
@@ -169,26 +196,31 @@ export default function ClientDetailsPage() {
                             <Card>
                                 <CardHeader>
                                     <CardTitle className="text-lg flex items-center gap-2">
-                                        <Database className="w-5 h-5 text-slate-500" /> Addons
+                                        <Database className="w-5 h-5 text-slate-700" /> Addons
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-4">
                                     {client.addons && client.addons.length > 0 ? (
                                         client.addons.map((clientAddon: any) => (
-                                            <div key={clientAddon.id} className="p-4 bg-slate-50 rounded-lg border border-slate-100">
-                                                <div className="font-semibold text-indigo-700">{clientAddon.addon.name}</div>
-                                                <div className="flex justify-between items-center mt-2">
-                                                    <Badge variant={clientAddon.status === 'ACTIVE' ? 'success' : 'secondary'}>
-                                                        {clientAddon.status}
-                                                    </Badge>
-                                                    <span className="text-xs text-slate-500">
-                                                        {clientAddon.endDate ? `Ends: ${new Date(clientAddon.endDate).toLocaleDateString()}` : 'Never'}
-                                                    </span>
+                                            <div key={clientAddon.id} className="p-4 bg-slate-50 rounded-lg border border-slate-100 flex justify-between items-start">
+                                                <div className="flex-1">
+                                                    <div className="font-semibold text-indigo-700">{clientAddon.addon.name}</div>
+                                                    <div className="flex justify-between items-center mt-2">
+                                                        <Badge variant={clientAddon.status === 'ACTIVE' ? 'success' : 'secondary'}>
+                                                            {clientAddon.status}
+                                                        </Badge>
+                                                        <span className="text-xs text-slate-700 mr-2">
+                                                            {clientAddon.endDate ? `Ends: ${new Date(clientAddon.endDate).toLocaleDateString()}` : 'Never'}
+                                                        </span>
+                                                    </div>
                                                 </div>
+                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => handleDeleteAddon(clientAddon.id)}>
+                                                    <Trash2 className="w-4 h-4" />
+                                                </Button>
                                             </div>
                                         ))
                                     ) : (
-                                        <div className="text-slate-500 italic text-sm">No active addons</div>
+                                        <div className="text-slate-700 italic text-sm">No active addons</div>
                                     )}
                                     <Button variant="outline" className="w-full" onClick={() => setIsAddonModalOpen(true)}>
                                         + Assign Addon
@@ -201,7 +233,7 @@ export default function ClientDetailsPage() {
                         <Card>
                             <CardHeader>
                                 <CardTitle className="text-lg flex items-center gap-2">
-                                    <Database className="w-5 h-5 text-slate-500" /> Instances
+                                    <Database className="w-5 h-5 text-slate-700" /> Instances
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-3">
@@ -210,7 +242,7 @@ export default function ClientDetailsPage() {
                                         <div key={instance.id} className="flex justify-between items-center p-3 bg-slate-50 rounded border border-slate-100">
                                             <div>
                                                 <div className="font-medium text-slate-900">{instance.name}</div>
-                                                <div className="text-xs text-slate-500">{instance.ipAddress || 'No IP'}</div>
+                                                <div className="text-xs text-slate-700">{instance.ipAddress || 'No IP'}</div>
                                             </div>
                                             <Badge variant={instance.status === 'RUNNING' ? 'success' : 'warning'}>
                                                 {instance.status}
@@ -218,7 +250,7 @@ export default function ClientDetailsPage() {
                                         </div>
                                     ))
                                 ) : (
-                                    <div className="text-slate-500 italic text-sm">No instances assigned</div>
+                                    <div className="text-slate-700 italic text-sm">No instances assigned</div>
                                 )}
                             </CardContent>
                         </Card>
@@ -227,13 +259,13 @@ export default function ClientDetailsPage() {
                         <Card>
                             <CardHeader>
                                 <CardTitle className="text-lg flex items-center gap-2">
-                                    <Key className="w-5 h-5 text-slate-500" /> Integration Credentials
+                                    <Key className="w-5 h-5 text-slate-700" /> Integration Credentials
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 {/* API Key */}
                                 <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-slate-500 uppercase">External API Key (Outbound) - Manual Entry</label>
+                                    <label className="text-xs font-semibold text-slate-700 uppercase">External API Key (Outbound) - Manual Entry</label>
                                     <div className="flex items-center gap-2">
                                         <div className="relative flex-1">
                                             <Input
@@ -244,7 +276,7 @@ export default function ClientDetailsPage() {
                                                 placeholder="Enter offline shared key..."
                                             />
                                             <button
-                                                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                                                className="absolute right-3 top-2.5 text-slate-600 hover:text-slate-600"
                                                 onClick={() => setShowApiKey(!showApiKey)}
                                             >
                                                 {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -257,20 +289,20 @@ export default function ClientDetailsPage() {
                                             {savingKey ? 'Saving...' : 'Save'}
                                         </Button>
                                     </div>
-                                    <p className="text-xs text-slate-400">
+                                    <p className="text-xs text-slate-600">
                                         Enter the key provided by the external platform here.
                                     </p>
                                 </div>
 
                                 {/* Webhook Secret */}
                                 <div className="space-y-1">
-                                    <label className="text-xs font-semibold text-slate-500 uppercase">Webhook Secret (Inbound)</label>
+                                    <label className="text-xs font-semibold text-slate-700 uppercase">Webhook Secret (Inbound)</label>
                                     <div className="flex items-center gap-2">
                                         <div className="flex-1 p-2 bg-slate-100 rounded text-sm font-mono break-all">
                                             {client.webhookSecret ? (
                                                 showWebhookSecret ? client.webhookSecret : '••••••••••••••••••••••••'
                                             ) : (
-                                                <span className="text-slate-400 italic">Not generated</span>
+                                                <span className="text-slate-600 italic">Not generated</span>
                                             )}
                                         </div>
                                         {client.webhookSecret && (
@@ -296,7 +328,7 @@ export default function ClientDetailsPage() {
                                         {regenerating ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <RefreshCw className="w-4 h-4 mr-2" />}
                                         Regenerate Webhook Secret
                                     </Button>
-                                    <p className="text-xs text-slate-500 mt-2 text-center">
+                                    <p className="text-xs text-slate-700 mt-2 text-center">
                                         Warning: The old secret will stop working immediately.
                                     </p>
                                 </div>
@@ -337,7 +369,45 @@ export default function ClientDetailsPage() {
                                     </TableBody>
                                 </Table>
                             ) : (
-                                <div className="text-slate-500 italic py-4 text-center">No transactions recorded</div>
+                                <div className="text-slate-700 italic py-4 text-center">No transactions recorded</div>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    <Card className="mt-6">
+                        <CardHeader>
+                            <CardTitle>Recent Transactions & Drafts</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {client.transactions && client.transactions.length > 0 ? (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Date</TableHead>
+                                            <TableHead>Type</TableHead>
+                                            <TableHead>Description</TableHead>
+                                            <TableHead>Status</TableHead>
+                                            <TableHead className="text-right">Amount</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {client.transactions.map((tx: any) => (
+                                            <TableRow key={tx.id}>
+                                                <TableCell>{new Date(tx.transactionDate).toLocaleDateString()}</TableCell>
+                                                <TableCell>{tx.type}</TableCell>
+                                                <TableCell>{tx.description}</TableCell>
+                                                <TableCell>
+                                                    <Badge variant={tx.status === 'CONFIRMED' ? 'success' : tx.status === 'DRAFT' ? 'warning' : 'secondary'}>
+                                                        {tx.status}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="text-right font-mono">₹{Number(tx.amount).toFixed(2)}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            ) : (
+                                <div className="text-slate-700 italic py-4 text-center">No recent transactions</div>
                             )}
                         </CardContent>
                     </Card>
@@ -351,7 +421,7 @@ export default function ClientDetailsPage() {
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-lg flex items-center gap-2">
-                                <FileText className="w-5 h-5 text-slate-500" /> Audit Logs
+                                <FileText className="w-5 h-5 text-slate-700" /> Audit Logs
                             </CardTitle>
                         </CardHeader>
                         <CardContent>

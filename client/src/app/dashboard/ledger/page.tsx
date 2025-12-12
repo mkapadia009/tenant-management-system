@@ -49,7 +49,7 @@ export default function LedgerPage() {
             <div className="flex gap-4 bg-white p-4 rounded-lg shadow">
                 <input
                     type="text"
-                    placeholder="Search by Client or Description..."
+                    placeholder="Search by Tenant or Description..."
                     className="flex-1 border border-gray-300 rounded px-3 py-2"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -70,7 +70,7 @@ export default function LedgerPage() {
                     <thead className="bg-gray-50">
                         <tr>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Date</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Client</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Tenant</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Description</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Type</th>
                             <th className="px-6 py-3 text-right text-xs font-medium text-gray-700 uppercase tracking-wider">Amount</th>

@@ -24,7 +24,7 @@ interface SyncPayload {
     };
 }
 
-export const syncSaasConfig = async (clientId: string, userId?: string) => {
+export const syncSaasConfig = async (clientId: string, userId?: string, syncMode: 'FULL' | 'STATUS_ONLY' = 'FULL') => {
     // Resolve Actor for Audit Log early
     let systemUserId = userId;
 
@@ -47,10 +47,11 @@ export const syncSaasConfig = async (clientId: string, userId?: string) => {
         // Continue, but systemUserId might be invalid, causing subsequent DB writes to fail.
     }
 
+    let payload: any = null;
+
     try {
         if (!systemUserId) {
-            console.error('[Sync] Cannot proceed: No valid user found for audit logging.');
-            throw new Error('No valid user found for audit logging');
+            console.warn('[Sync] No system user found. Audit log will have no user.');
         }
 
         // 1. Fetch all necessary data
@@ -78,14 +79,14 @@ export const syncSaasConfig = async (clientId: string, userId?: string) => {
         const tenantInfo: any = {
             id: client.id,
             name: client.name, // or companyName
-            platform: 'finance', // Hardcoded as per example? or dynamic
-            url: `https://${client.email.split('@')[1] || 'example.com'}`, // inferred URL
+            platform: 'e-commerce', // Updated to match user sample
+            url: client.externalApiUrl || `https://${client.email.split('@')[1] || 'example.com'}`,
         };
 
         if (client.commissionConfig) {
-            tenantInfo.commission_type = client.commissionConfig.type.toLowerCase();
-            // Simplify value extraction logic based on type (flat vs tiered) for the demo
-            // Assuming flatRate is the primary value for now
+            // Map FLAT_PERCENTAGE -> percentage, FLAT_FEE -> fee
+            const typeParts = client.commissionConfig.type.toLowerCase().split('_');
+            tenantInfo.commission_type = typeParts[typeParts.length - 1];
             tenantInfo.commission_value = client.commissionConfig.flatRate?.toString() || "0";
         }
 
@@ -96,12 +97,12 @@ export const syncSaasConfig = async (clientId: string, userId?: string) => {
         if (activeSub) {
             const addons = client.addons.map(ca => ({
                 addon_id: ca.addon.systemName || ca.addon.id,
-                system_name: ca.addon.systemName || "unknown",
+                system_name: ca.addon.systemName || "unknown", // Map systemName if available
                 display_name: ca.addon.name,
                 status: ca.status.toLowerCase(),
                 start_date: ca.startDate.toISOString().split('T')[0],
                 expiry_date: ca.endDate?.toISOString().split('T')[0],
-                features: ca.addon.features || [] // Use the JSON stored in DB
+                features: ca.addon.features || [] // Passthrough JSON features directly
             }));
 
             subscriptionInfo = {
@@ -114,53 +115,103 @@ export const syncSaasConfig = async (clientId: string, userId?: string) => {
             };
         }
 
-        const payload: SyncPayload = {
+        // Assign to outer scope variable
+        payload = {
             tenant: tenantInfo,
             subscription: subscriptionInfo
         };
 
         // 3. Determine Target URL
         const targetUrl = client.externalApiUrl || EXTERNAL_API_URL;
-        // const apiUrl = `${targetUrl}/admin/tms/store`;
-        // Use client specific key if available, else fallback (though fallback is deprecated)
-        // Actually, schema.prisma has externalApiKey nullable, so we should check.
-        // If no key, maybe fail or fallback? For now, we'll try to use global secret if per-client missing,
-        // but user request implies we MUST use per-client.
-
         const apiKey = client.externalApiKey || SECRET_KEY;
-        const basicAuth = Buffer.from(apiKey).toString('base64');
+        const basicAuth = `Basic ${apiKey}`;
 
-        const apiUrl = `${targetUrl}/admin/tms/store`;
+        // --- REQUEST 1: /admin/tms/store (Tenant Contact & Status) ---
+        const storeUrl = `${targetUrl}/admin/tms/store`;
+        const storeHeaders = {
+            'Content-Type': 'application/json',
+            'Authorization': basicAuth,
+            'x-tenant-id': clientId
+        };
 
-        console.log(`[Sync] Sending SaaS Config for Client ${clientId} to ${apiUrl}...`);
+        const storePayload = {
+            tenant_contact: client.phone || client.email,
+            tenant_status: client.status.toLowerCase()
+        };
 
-        // Real API Call
-        const response = await axios.post(apiUrl, payload, {
-            headers: {
+        console.log(`[Sync] Calling Store Endpoint: ${storeUrl}`);
+        try {
+            await axios.post(storeUrl, storePayload, { headers: storeHeaders });
+            // Log Store Success
+            await prisma.auditLog.create({
+                data: {
+                    action: 'TMS_STORE_SYNC_SUCCESS',
+                    entity: 'Client',
+                    entityId: clientId,
+                    userId: systemUserId || null,
+                    details: {
+                        targetUrl: storeUrl,
+                        requestHeaders: storeHeaders,
+                        requestPayload: storePayload, // Local var, fine
+                        status: 'SUCCESS'
+                    },
+                    timestamp: new Date()
+                }
+            });
+        } catch (error: any) {
+            console.error('[Sync] Store Endpoint Failed:', error.message);
+            await prisma.auditLog.create({
+                data: {
+                    action: 'TMS_STORE_SYNC_FAILED',
+                    entity: 'Client',
+                    entityId: clientId,
+                    userId: systemUserId || null,
+                    details: {
+                        targetUrl: storeUrl,
+                        requestHeaders: storeHeaders,
+                        requestPayload: storePayload, // Local var, fine
+                        error: error.message,
+                        response: error.response?.data
+                    },
+                    timestamp: new Date()
+                }
+            });
+        }
+
+        // --- REQUEST 2: /admin/tms/saas_config (Detailed Config) ---
+        if (syncMode === 'FULL') {
+            const configUrl = `${targetUrl}/admin/tms/saas-config`;
+
+            console.log(`[Sync] Calling Config Endpoint: ${configUrl}...`);
+            const configHeaders = {
                 'Content-Type': 'application/json',
-                'Authorization': `Basic ${basicAuth}`,
+                'Authorization': basicAuth,
                 'x-tenant-id': clientId
-            }
-        });
+            };
 
-        const responseData = response.data;
+            const response = await axios.post(configUrl, payload, { headers: configHeaders });
+            const responseData = response.data;
 
-        await prisma.auditLog.create({
-            data: {
-                action: 'TMS_SYNC_SUCCESS',
-                entity: 'Client',
-                entityId: clientId,
-                userId: systemUserId,
-                details: {
-                    status: 'SUCCESS',
-                    message: 'Synced SaaS Config to external system',
-                    targetUrl: apiUrl,
-                    requestPayload: payload as any,
-                    responseBody: responseData
-                },
-                timestamp: new Date()
-            }
-        });
+            await prisma.auditLog.create({
+                data: {
+                    action: 'TMS_CONFIG_SYNC_SUCCESS',
+                    entity: 'Client',
+                    entityId: clientId,
+                    userId: systemUserId || null,
+                    details: {
+                        status: 'SUCCESS',
+                        message: 'Synced SaaS Config to external system',
+                        targetUrl: configUrl,
+                        requestPayload: payload,
+                        requestHeaders: configHeaders,
+                        responseBody: responseData
+                    },
+                    timestamp: new Date()
+                }
+            });
+        } else {
+            console.log(`[Sync] Skipping Config Endpoint (Mode: ${syncMode})`);
+        }
 
         console.log(`[Sync] Successfully synced and logged for client ${clientId}`);
 
@@ -171,21 +222,20 @@ export const syncSaasConfig = async (clientId: string, userId?: string) => {
             message: error.message,
             status: error.response?.status,
             responseBody: error.response?.data,
-            targetUrl: `${EXTERNAL_API_URL}/admin/tms/store` // Fallback as client obj is not in scope
+            targetUrl: error.config?.url || `${EXTERNAL_API_URL}/admin/tms/store`,
+            requestHeaders: error.config?.headers,
+            requestPayload: payload
         };
 
-        // Ensure we have a user ID even in catch, though we tried to resolve it earlier.
-        if (systemUserId) {
-            await prisma.auditLog.create({
-                data: {
-                    action: 'TMS_SYNC_FAILED',
-                    entity: 'Client',
-                    entityId: clientId,
-                    userId: systemUserId,
-                    details: errorDetails,
-                    timestamp: new Date()
-                }
-            });
-        }
+        await prisma.auditLog.create({
+            data: {
+                action: 'TMS_SYNC_FAILED',
+                entity: 'Client',
+                entityId: clientId,
+                userId: systemUserId || null,
+                details: errorDetails,
+                timestamp: new Date()
+            }
+        });
     }
 }

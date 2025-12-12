@@ -48,6 +48,10 @@ export const getClient = async (req: Request, res: Response): Promise<void> => {
                 ledger: {
                     orderBy: { transactionDate: 'desc' },
                     take: 50
+                },
+                transactions: {
+                    orderBy: { transactionDate: 'desc' },
+                    take: 10
                 }
             }
         });
@@ -169,6 +173,9 @@ export const addSubscription = async (req: Request, res: Response): Promise<void
                 status: status || 'ACTIVE'
             }
         });
+        // Trigger Sync
+        syncSaasConfig(id).catch(err => console.error('[AddSub] Sync Error:', err));
+
         res.status(201).json(subscription);
     } catch (error) {
         res.status(500).json({ message: 'Server error', error });
@@ -189,8 +196,66 @@ export const addAddon = async (req: Request, res: Response): Promise<void> => {
                 status: status || 'ACTIVE'
             }
         });
+        // Trigger Sync
+        syncSaasConfig(id).catch(err => console.error('[AddAddon] Sync Error:', err));
+
         res.status(201).json(clientAddon);
     } catch (error) {
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+
+export const removeClientAddon = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { id, addonId } = req.params; // Client ID, Addon (ClientAddon) ID
+
+        // Check if it exists
+        const clientAddon = await prisma.clientAddon.findUnique({
+            where: { id: addonId }
+        });
+
+        if (!clientAddon) {
+            res.status(404).json({ message: 'Addon assignment not found' });
+            return;
+        }
+
+        // Delete it (or deactivate? User said remove, let's delete for clean sync)
+        await prisma.clientAddon.delete({
+            where: { id: addonId }
+        });
+
+        // Trigger Sync
+        syncSaasConfig(id).catch(err => console.error('[RemoveAddon] Sync Error:', err));
+
+        res.status(204).send();
+    } catch (error) {
+        console.error('Error removing addon:', error);
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+
+export const removeClientSubscription = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { id, subId } = req.params;
+
+        const clientSub = await prisma.clientSubscription.findUnique({
+            where: { id: subId }
+        });
+
+        if (!clientSub) {
+            res.status(404).json({ message: 'Subscription not found' });
+            return;
+        }
+
+        await prisma.clientSubscription.delete({
+            where: { id: subId }
+        });
+
+        syncSaasConfig(id).catch(err => console.error('[RemoveSub] Sync Error:', err));
+
+        res.status(204).send();
+    } catch (error) {
+        console.error('Error removing subscription:', error);
         res.status(500).json({ message: 'Server error', error });
     }
 };
@@ -201,6 +266,9 @@ export const updateClient = async (req: Request, res: Response): Promise<void> =
     try {
         const { id } = req.params;
         const { name, email, phone, address, taxId, status, externalApiUrl, externalApiKey } = req.body;
+        // Fetch current client to check for changes
+        const currentClient = await prisma.client.findUnique({ where: { id } });
+
         const updatedClient = await prisma.client.update({
             where: { id },
             data: {
@@ -215,9 +283,20 @@ export const updateClient = async (req: Request, res: Response): Promise<void> =
             }
         });
 
-        // Sync with external TMS if status is present (or we could check if it actually changed)
+        // Determine Sync Mode
         if (status) {
-            syncSaasConfig(updatedClient.id).catch(err => console.error('Background Sync Error:', err));
+            let syncMode: 'FULL' | 'STATUS_ONLY' = 'FULL';
+
+            // If status actually changed, user requests: /store AND NOT /saas_config
+            if (currentClient && currentClient.status !== status) {
+                console.log(`[UpdateClient] Status changed from ${currentClient.status} to ${status}. Forcing STATUS_ONLY sync.`);
+                syncMode = 'STATUS_ONLY';
+            }
+
+            // If status is present but didn't change (e.g. editing Name), we default to FULL (to sync Name etc).
+
+            syncSaasConfig(updatedClient.id, undefined, syncMode)
+                .catch(err => console.error('Background Sync Error:', err));
         }
 
         res.json(updatedClient);

@@ -67,7 +67,7 @@ export const handleExternalTransaction = async (req: Request, res: Response): Pr
         }
 
         // 5. Create Transaction
-        await prisma.transaction.create({
+        const transaction = await prisma.transaction.create({
             data: {
                 clientId: tenantId,
                 amount: commissionAmount,
@@ -81,10 +81,25 @@ export const handleExternalTransaction = async (req: Request, res: Response): Pr
             }
         });
 
+        // Audit Log
+        await prisma.auditLog.create({
+            data: {
+                action: 'WEBHOOK_TRANSACTION_RECEIVED',
+                entity: 'Client',
+                entityId: tenantId,
+                details: {
+                    payload: payload as any,
+                    transactionId: transaction.id
+                },
+                ipAddress: req.ip
+            }
+        });
+
         // 6. Response
         res.status(200).json({
             status: 'success',
-            message: 'Transaction processed successfully'
+            message: 'Transaction processed successfully',
+            data: transaction
         });
 
     } catch (error) {

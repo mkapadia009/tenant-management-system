@@ -22,9 +22,9 @@ export default function ClientsPage() {
                 const response = await api.get('/clients');
                 setClients(response.data);
             } catch (error: any) {
-                console.error('Failed to fetch clients', error);
+                console.error('Failed to fetch tenants', error);
                 if (error.response?.status !== 401 && error.response?.status !== 403) {
-                    toast.error('Failed to load clients');
+                    toast.error('Failed to load tenants');
                 }
             } finally {
                 setLoading(false);
@@ -40,15 +40,15 @@ export default function ClientsPage() {
         return matchesSearch && matchesStatus;
     });
 
-    if (loading) return <div className="p-8 text-center text-gray-500">Loading clients...</div>;
+    if (loading) return <div className="p-8 text-center text-gray-500">Loading tenants...</div>;
 
     return (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-                <h2 className="text-3xl font-bold tracking-tight text-slate-900">Clients</h2>
+                <h2 className="text-3xl font-bold tracking-tight text-slate-900">Tenants</h2>
                 <Link href="/dashboard/clients/create">
                     <Button>
-                        <Plus className="w-4 h-4 mr-2" /> New Client
+                        <Plus className="w-4 h-4 mr-2" /> New Tenant
                     </Button>
                 </Link>
             </div>
@@ -57,7 +57,7 @@ export default function ClientsPage() {
                 <div className="relative flex-1">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
                     <Input
-                        placeholder="Search clients..."
+                        placeholder="Search tenants..."
                         className="pl-8"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -118,7 +118,7 @@ export default function ClientsPage() {
                         ) : (
                             <TableRow>
                                 <TableCell colSpan={5} className="h-24 text-center">
-                                    No clients found.
+                                    No tenants found.
                                 </TableCell>
                             </TableRow>
                         )}

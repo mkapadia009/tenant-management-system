@@ -26,7 +26,7 @@ export default function DashboardLayout({
 
     const navigation = [
         { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-        { name: 'Clients', href: '/dashboard/clients', icon: Users },
+        { name: 'Tenants', href: '/dashboard/clients', icon: Users },
         { name: 'Instances', href: '/dashboard/instances', icon: Database },
         { name: 'Subscriptions', href: '/dashboard/subscriptions', icon: CreditCard },
         { name: 'Transactions', href: '/dashboard/transactions', icon: Receipt },
@@ -42,7 +42,7 @@ export default function DashboardLayout({
             {/* Sidebar */}
             <div className="w-64 bg-indigo-900 text-white shadow-xl">
                 <div className="flex h-16 items-center px-6 font-bold text-xl">
-                    TenantFlow
+                    TMS
                 </div>
                 <nav className="mt-6 px-4 space-y-2">
                     {navigation.map((item) => (

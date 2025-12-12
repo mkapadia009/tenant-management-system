@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { syncSaasConfig } from '../utils/externalSync';
 
 const prisma = new PrismaClient();
 
@@ -72,6 +73,11 @@ export const upsertConfig = async (req: Request, res: Response): Promise<void> =
                 });
             }
         });
+
+
+
+        // Trigger Sync
+        syncSaasConfig(id).catch(err => console.error('[CommissionSync] Error:', err));
 
         res.json(result);
     } catch (error) {

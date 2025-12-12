@@ -27,7 +27,7 @@ export default function InstancesPage() {
             const response = await api.get('/clients');
             setClients(response.data);
         } catch (error) {
-            console.error('Failed to fetch clients', error);
+            console.error('Failed to fetch tenants', error);
         }
     };
 
@@ -140,13 +140,13 @@ export default function InstancesPage() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-gray-900 mb-1">Assign Client (Optional)</label>
+                                <label className="block text-sm font-medium text-gray-900 mb-1">Assign Tenant (Optional)</label>
                                 <select
                                     className="w-full border border-gray-300 rounded px-3 py-2 focus:ring-indigo-500 focus:border-indigo-500"
                                     value={newInstance.clientId}
                                     onChange={e => setNewInstance({ ...newInstance, clientId: e.target.value })}
                                 >
-                                    <option value="">-- No Client --</option>
+                                    <option value="">-- No Tenant --</option>
                                     {clients.map(client => (
                                         <option key={client.id} value={client.id}>{client.name}</option>
                                     ))}
@@ -179,7 +179,7 @@ export default function InstancesPage() {
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Name</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">IP Address</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Status</th>
-                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Client</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">Tenant</th>
                             <th className="px-6 py-3 text-right text-xs font-medium text-gray-700 uppercase tracking-wider">Actions</th>
                         </tr>
                     </thead>

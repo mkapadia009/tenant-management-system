@@ -78,9 +78,9 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
 
                 <div className="grid grid-cols-2 gap-4">
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">Model</label>
+                        <label className="block text-sm font-medium text-gray-900">Model</label>
                         <select
-                            className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                            className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-gray-900"
                             value={config.model}
                             onChange={(e) => setConfig({ ...config, model: e.target.value })}
                         >
@@ -91,10 +91,10 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
 
                     {config.model === 'DEAL_CLOSURE' && (
                         <div>
-                            <label className="block text-sm font-medium text-gray-700">Trigger Threshold (%)</label>
+                            <label className="block text-sm font-medium text-gray-900">Trigger Threshold (%)</label>
                             <input
                                 type="number"
-                                className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                                className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-gray-900"
                                 value={config.triggerThreshold || ''}
                                 onChange={(e) => setConfig({ ...config, triggerThreshold: Number(e.target.value) })}
                                 placeholder="100"
@@ -104,7 +104,7 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
                 </div>
 
                 <div>
-                    <label className="block text-sm font-medium text-gray-700">Commission Type</label>
+                    <label className="block text-sm font-medium text-gray-900">Commission Type</label>
                     <select
                         className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                         value={config.type}
@@ -119,13 +119,13 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
 
                 {!isTiered && (
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">
+                        <label className="block text-sm font-medium text-gray-900">
                             Rate ({config.type.includes('PERCENTAGE') ? '%' : '$'})
                         </label>
                         <input
                             type="number"
                             step="0.01"
-                            className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                            className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-gray-900"
                             value={config.flatRate || ''}
                             onChange={(e) => setConfig({ ...config, flatRate: Number(e.target.value) })}
                         />
@@ -135,7 +135,7 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
                 {isTiered && (
                     <div className="space-y-4">
                         <div className="flex justify-between items-center">
-                            <label className="block text-sm font-medium text-gray-700">Tier Slabs</label>
+                            <label className="block text-sm font-medium text-gray-900">Tier Slabs</label>
                             <button
                                 type="button"
                                 onClick={addSlab}
@@ -147,9 +147,9 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
                         <table className="min-w-full divide-y divide-gray-200">
                             <thead>
                                 <tr>
-                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Min Amount</th>
-                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Max Amount</th>
-                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-700">Value ({config.type.includes('PERCENTAGE') ? '%' : '$'})</th>
+                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-900">Min Amount</th>
+                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-900">Max Amount</th>
+                                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-900">Value ({config.type.includes('PERCENTAGE') ? '%' : '$'})</th>
                                     <th className="px-4 py-2"></th>
                                 </tr>
                             </thead>
@@ -159,7 +159,7 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
                                         <td className="px-4 py-2">
                                             <input
                                                 type="number"
-                                                className="w-full border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
+                                                className="w-full border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-gray-900"
                                                 value={slab.minAmount}
                                                 onChange={(e) => updateSlab(index, 'minAmount', Number(e.target.value))}
                                             />
@@ -167,7 +167,7 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
                                         <td className="px-4 py-2">
                                             <input
                                                 type="number"
-                                                className="w-full border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
+                                                className="w-full border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-gray-900"
                                                 value={slab.maxAmount || ''}
                                                 onChange={(e) => updateSlab(index, 'maxAmount', e.target.value ? Number(e.target.value) : null)}
                                                 placeholder="∞"
@@ -177,7 +177,7 @@ export default function CommissionForm({ clientId }: CommissionFormProps) {
                                             <input
                                                 type="number"
                                                 step="0.01"
-                                                className="w-full border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
+                                                className="w-full border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500 text-gray-900"
                                                 value={slab.value}
                                                 onChange={(e) => updateSlab(index, 'value', Number(e.target.value))}
                                             />

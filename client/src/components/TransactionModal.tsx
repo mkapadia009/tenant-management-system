@@ -63,7 +63,7 @@ export default function TransactionModal({ onClose, onSuccess, initialData }: Tr
                 setClients(res.data);
             } catch (error) {
                 console.error(error);
-                toast.error('Failed to load clients');
+                toast.error('Failed to load tenants');
             }
         };
         fetchClients();
@@ -111,14 +111,14 @@ export default function TransactionModal({ onClose, onSuccess, initialData }: Tr
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
-                        <label className="block text-sm font-medium text-gray-900">Client</label>
+                        <label className="block text-sm font-medium text-gray-900">Tenant</label>
                         <select
                             required
                             className="mt-1 block w-full rounded-md border border-gray-300 py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                             value={formData.clientId}
                             onChange={(e) => setFormData({ ...formData, clientId: e.target.value })}
                         >
-                            <option value="">-- Select Client --</option>
+                            <option value="">-- Select Tenant --</option>
                             {clients.map(client => (
                                 <option key={client.id} value={client.id}>
                                     {client.name}

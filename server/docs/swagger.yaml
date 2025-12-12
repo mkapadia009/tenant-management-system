@@ -1,0 +1,257 @@
+openapi: 3.0.0
+info:
+  title: Tenant Management System API
+  description: API documentation for the SaaS Tenant & Commission Management System.
+  version: 1.0.0
+servers:
+  - url: http://localhost:3001/api
+    description: Local Development Server
+  - url: https://hypermagically-unboyish-columbus.ngrok-free.dev/api
+    description: Public Ngrok Tunnel
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    
+    # Custom Auth for Integration Endpoints
+    tenantId:
+      type: apiKey
+      in: header
+      name: x-tenant-id
+    integrationSecret:
+      type: apiKey
+      in: header
+      name: x-integration-secret
+    
+    # Auth for Webhook
+    webhookSecret:
+      type: apiKey
+      in: header
+      name: x-webhook-secret
+
+  schemas:
+    Client:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        externalApiKey:
+          type: string
+          description: Key used by TMS to call external systems (Outbound)
+        webhookSecret:
+          type: string
+          description: Secret used by external systems to call TMS (Inbound)
+    
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        type:
+          type: string
+          enum: [PAYMENT, REFUND, CHARGE, ADJ_CREDIT, ADJ_DEBIT]
+        status:
+          type: string
+          enum: [DRAFT, CONFIRMED, CANCELLED]
+        description:
+          type: string
+        externalId:
+          type: string
+        transactionDate:
+          type: string
+          format: date-time
+    
+    ExternalTransactionPayload:
+      type: object
+      required:
+        - tenant_id
+        - amount
+        - percentage
+        - order_id
+      properties:
+        tenant_id:
+          type: string
+          format: uuid
+          description: Our Client ID
+        payment_collection_id:
+          type: string
+        product_id:
+          type: string
+        amount:
+          type: number
+          description: Total transaction amount
+        percentage:
+          type: number
+          description: Commission percentage to calculate charge
+        order_id:
+          type: string
+          description: External Order ID (used for idempotency)
+        user_id:
+          type: string
+        config:
+          type: object
+
+paths:
+  # --------------------
+  # INTEGRATION API
+  # --------------------
+  /integration/transactions:
+    get:
+      summary: Fetch Tenant Transactions
+      description: Allows external systems to retrieve transaction history for a specific tenant.
+      tags:
+        - Integration
+      security:
+        - tenantId: []
+          integrationSecret: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Fuzzy search in description or externalId
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [DRAFT, CONFIRMED, CANCELLED]
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              example:
+                status: success
+                meta:
+                  total_count: 1
+                  page: 1
+                  limit: 50
+                data:
+                  - id: "tx_123"
+                    amount: 100.00
+                    status: "CONFIRMED"
+                    description: "Order #999"
+
+  # --------------------
+  # WEBHOOKS
+  # --------------------
+  /webhooks/transactions:
+    post:
+      summary: Report External Transaction
+      description: Receive transaction events from external platforms. Calculates commission and creates a transaction record.
+      tags:
+        - Webhooks
+      security:
+        - webhookSecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExternalTransactionPayload'
+      responses:
+        '200':
+          description: Transaction processed successfully
+          content:
+            application/json:
+              example:
+                status: "success"
+                message: "Transaction processed successfully"
+                data:
+                  id: "tx_12345"
+                  amount: 100.0
+                  status: "DRAFT"
+                  description: "Commission for Order #999"
+        '401':
+          description: Invalid Webhook Secret
+
+  # --------------------
+  # AUTHENTICATION
+  # --------------------
+  /auth/login:
+    post:
+      summary: Admin Login
+      tags:
+        - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful, returns JWT
+
+  # --------------------
+  # CORE RESOURCES
+  # --------------------
+  /clients:
+    get:
+      summary: List Clients
+      tags:
+        - Clients
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of clients
+  
+  /clients/{id}/regenerate-keys:
+    post:
+      summary: Regenerate Webhook Secret
+      tags:
+        - Clients
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Returns new secret
+          content:
+            application/json:
+              example:
+                message: "Webhook Secret regenerated successfully"
+                webhookSecret: "whsec_new_random_string"
+
+  /transactions:
+    get:
+      summary: List All Transactions (Admin)
+      tags:
+        - Transactions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of transactions
