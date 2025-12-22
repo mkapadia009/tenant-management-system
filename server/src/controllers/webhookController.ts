@@ -1,112 +1,132 @@
 import { Request, Response } from 'express';
 import { PrismaClient, TransactionType, TransactionMethod, TransactionStatus } from '@prisma/client';
+import { processPayment } from '../services/reconciliationService';
 
 const prisma = new PrismaClient();
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'your-webhook-secret';
 
 interface ExternalTransactionPayload {
     tenant_id: string;
-    payment_collection_id: string;
-    product_id: string;
     amount: number | string;
-    percentage: number | string;
     order_id: string;
-    user_id: string;
-    config: any; // JSON
+    type?: string; // 'PAYMENT' or 'CHARGE'
+    status?: string; // e.g. 'paid'
+    percentage?: number | string; // Optional if it's a payment
+    config?: any;
 }
 
 export const handleExternalTransaction = async (req: Request, res: Response): Promise<void> => {
     try {
-        // 2. Validate Payload
-        // Simple manual validation, could use Zod/Joi
         const payload = req.body as ExternalTransactionPayload;
-        if (!payload.tenant_id || !payload.amount || !payload.percentage || !payload.order_id) {
+
+        // Basic Validation
+        if (!payload.tenant_id || !payload.amount || !payload.order_id) {
             res.status(400).json({ status: 'error', message: 'Invalid payload structure' });
             return;
         }
 
         const tenantId = payload.tenant_id;
-        // Ensure tenant exists
         const client = await prisma.client.findUnique({ where: { id: tenantId } });
         if (!client) {
             res.status(404).json({ status: 'error', message: 'Tenant not found' });
             return;
         }
 
-        // 1. Check Secret (Per Tenant)
+        // Secret Check
         const secret = req.headers['x-webhook-secret'];
-        // Fallback to global only if client has no specific secret (migration path), or strictly enforce client secret.
-        // User request: "each client... will have their own... secret".
         const expectedSecret = client.webhookSecret || WEBHOOK_SECRET;
-
         if (secret !== expectedSecret) {
             res.status(401).json({ status: 'error', message: 'Invalid source/secret' });
             return;
         }
 
-        // 3. Prevent Duplicates (Atomic check via unique constraint would handle this, but explicit check is nice)
-        const existingTx = await prisma.transaction.findUnique({
-            where: { externalId: payload.order_id }
-        });
-        if (existingTx) {
-            // Idempotency: If already processed, return success to stop retries
-            res.status(200).json({ status: 'success', message: 'Transaction already processed' });
-            return;
-        }
+        // --- NEW LOGIC: DETERMINE EVENT TYPE ---
+        // If status is 'paid' OR type is explicitly 'PAYMENT', treat as Cash In (Ledger Credit)
+        // Otherwise treat as Charge (Commission)
 
-        // 4. Calculate Commission
-        const amount = Number(payload.amount);
-        const percentage = Number(payload.percentage);
+        const isPayment = payload.status === 'paid' || payload.type === 'PAYMENT';
 
-        let commissionAmount = 0;
-        if (!isNaN(amount) && !isNaN(percentage)) {
-            commissionAmount = amount * (percentage / 100);
+        if (isPayment) {
+            // 1. Process as Payment (FIFO Reconciliation)
+            const result = await processPayment(
+                tenantId,
+                Number(payload.amount),
+                `External Payment: Ref ${payload.order_id}`,
+                payload.order_id
+            );
+
+            // Audit
+            await prisma.auditLog.create({
+                data: {
+                    action: 'WEBHOOK_PAYMENT_RECEIVED',
+                    entity: 'Client',
+                    entityId: tenantId,
+                    details: { payload, ledgerDetails: result } as any
+                }
+            });
+
+            res.status(200).json({
+                status: 'success',
+                message: 'Payment recorded and reconciled',
+                data: result
+            });
+
         } else {
-            res.status(400).json({ status: 'error', message: 'Invalid numeric values for amount or percentage' });
-            return;
+            // 2. Process as Charge (Commission) - EXISTING LOGIC
+            // Ensure percentage exists for calculation
+            const percentage = Number(payload.percentage);
+            if (isNaN(percentage)) {
+                res.status(400).json({ status: 'error', message: 'Missing percentage for charge' });
+                return;
+            }
+
+            const amount = Number(payload.amount);
+            const commissionAmount = amount * (percentage / 100);
+
+            // Idempotency Check
+            const existingTx = await prisma.transaction.findUnique({
+                where: { externalId: payload.order_id }
+            });
+            if (existingTx) {
+                res.status(200).json({ status: 'success', message: 'Transaction already processed' });
+                return;
+            }
+
+            const transaction = await prisma.transaction.create({
+                data: {
+                    clientId: tenantId,
+                    amount: commissionAmount,
+                    type: TransactionType.CHARGE,
+                    method: TransactionMethod.ONLINE,
+                    status: TransactionStatus.UNPAID,
+                    amountPaid: 0,
+                    balanceDue: commissionAmount,
+                    description: `Commission for Order ${payload.order_id}`,
+                    externalId: payload.order_id,
+                    metadata: payload as any,
+                    transactionDate: new Date()
+                }
+            });
+
+            await prisma.auditLog.create({
+                data: {
+                    action: 'WEBHOOK_TRANSACTION_RECEIVED',
+                    entity: 'Client',
+                    entityId: tenantId,
+                    details: { payload, transactionId: transaction.id } as any
+                }
+            });
+
+            res.status(200).json({
+                status: 'success',
+                message: 'Transaction charge created',
+                data: transaction
+            });
         }
-
-        // 5. Create Transaction
-        const transaction = await prisma.transaction.create({
-            data: {
-                clientId: tenantId,
-                amount: commissionAmount,
-                type: TransactionType.CHARGE, // It's a charge to the tenant (commission)
-                method: TransactionMethod.ONLINE, // External system
-                status: TransactionStatus.DRAFT, // Pending admin confirmation
-                description: `Commission for Order ${payload.order_id}`,
-                externalId: payload.order_id,
-                metadata: payload as any, // Store full payload
-                transactionDate: new Date()
-            }
-        });
-
-        // Audit Log
-        await prisma.auditLog.create({
-            data: {
-                action: 'WEBHOOK_TRANSACTION_RECEIVED',
-                entity: 'Client',
-                entityId: tenantId,
-                details: {
-                    payload: payload as any,
-                    transactionId: transaction.id
-                },
-                ipAddress: req.ip
-            }
-        });
-
-        // 6. Response
-        res.status(200).json({
-            status: 'success',
-            message: 'Transaction processed successfully',
-            data: transaction
-        });
 
     } catch (error) {
         console.error('Webhook Error:', error);
-        res.status(500).json({
-            status: 'error',
-            message: 'Transaction failed'
-        });
+        res.status(500).json({ status: 'error', message: 'Processing failed' });
     }
 };
+

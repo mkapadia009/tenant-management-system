@@ -37,7 +37,7 @@ describe('Transactions Integration Tests', () => {
         await prisma.$disconnect();
     });
 
-    test('Create Draft Transaction', async () => {
+    test('Create UNPAID Transaction', async () => {
         const res = await request(API_URL)
             .post('/transactions')
             .set('Authorization', `Bearer ${adminToken}`)
@@ -50,8 +50,9 @@ describe('Transactions Integration Tests', () => {
             });
 
         expect(res.status).toBe(201);
-        expect(res.body.status).toBe('DRAFT');
-        expect(res.body.amount).toBe("100.5");
+        expect(res.body.status).toBe('UNPAID');
+        // Handle decimal vs string potential issue
+        expect(Number(res.body.amount)).toBe(100.50);
         transactionId = res.body.id;
 
         // Verify NO Ledger entry yet
@@ -73,10 +74,10 @@ describe('Transactions Integration Tests', () => {
         expect(Array.isArray(res.body)).toBe(true);
         const tx = res.body.find((t: any) => t.id === transactionId);
         expect(tx).toBeDefined();
-        expect(tx.status).toBe('DRAFT');
+        expect(tx.status).toBe('UNPAID');
     });
 
-    test('Update Draft Transaction', async () => {
+    test('Update UNPAID Transaction', async () => {
         // Update amount
         const res = await request(API_URL)
             .put(`/transactions/${transactionId}`)
@@ -90,18 +91,18 @@ describe('Transactions Integration Tests', () => {
             });
 
         expect(res.status).toBe(200);
-        expect(res.body.amount).toBe("200");
+        expect(Number(res.body.amount)).toBe(200);
         expect(res.body.method).toBe('CASH');
     });
 
-    test('Confirm Transaction -> Creates Ledger Entry', async () => {
+    test('Mark as PAID -> Creates Ledger Entry', async () => {
         const res = await request(API_URL)
             .put(`/transactions/${transactionId}/status`)
             .set('Authorization', `Bearer ${adminToken}`)
-            .send({ status: 'CONFIRMED' });
+            .send({ status: 'PAID' });
 
         expect(res.status).toBe(200);
-        expect(res.body.status).toBe('CONFIRMED');
+        expect(res.body.status).toBe('PAID');
 
         // Verify Ledger Entry
         const ledger = await prisma.ledger.findFirst({
@@ -112,10 +113,10 @@ describe('Transactions Integration Tests', () => {
             }
         });
         expect(ledger).toBeDefined();
-        expect(ledger?.description).toContain('[PAYMENT]');
+        expect(ledger?.description).toContain('[Payment]');
     });
 
-    test('Cannot Update Confirmed Transaction', async () => {
+    test('Cannot Update PAID Transaction', async () => {
         const res = await request(API_URL)
             .put(`/transactions/${transactionId}`)
             .set('Authorization', `Bearer ${adminToken}`)
@@ -127,7 +128,7 @@ describe('Transactions Integration Tests', () => {
         expect(res.status).toBe(400);
     });
 
-    test('Cannot Delete Confirmed Transaction', async () => {
+    test('Cannot Delete PAID Transaction', async () => {
         const res = await request(API_URL)
             .delete(`/transactions/${transactionId}`)
             .set('Authorization', `Bearer ${adminToken}`);
@@ -138,7 +139,7 @@ describe('Transactions Integration Tests', () => {
         expect(tx).toBeDefined();
     });
 
-    test('Cannot Cancel Confirmed Transaction', async () => {
+    test('Cannot Cancel PAID Transaction', async () => {
         const res = await request(API_URL)
             .put(`/transactions/${transactionId}/status`)
             .set('Authorization', `Bearer ${adminToken}`)
@@ -147,7 +148,7 @@ describe('Transactions Integration Tests', () => {
         expect(res.status).toBe(400); // Bad Request or similar
     });
 
-    test('Cancel Transaction (Draft -> Cancelled)', async () => {
+    test('Cancel Transaction (UNPAID -> Cancelled)', async () => {
         // Create another draft
         const draftRes = await request(API_URL)
             .post('/transactions')
@@ -180,7 +181,7 @@ describe('Transactions Integration Tests', () => {
         expect(ledger).toBeNull();
     });
 
-    test('Delete Draft Transaction', async () => {
+    test('Delete UNPAID Transaction', async () => {
         // Create a draft to delete
         const draftRes = await request(API_URL)
             .post('/transactions')

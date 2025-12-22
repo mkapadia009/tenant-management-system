@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../../lib/api';
 import TransactionModal from '../../../components/TransactionModal';
-import { Plus, CheckCircle, XCircle, Search, Filter, Pencil, Trash } from 'lucide-react';
+import PaymentModal from '../../../components/PaymentModal';
+import { Plus, CheckCircle, XCircle, Search, Filter, Pencil, Trash, Banknote } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
 interface Transaction {
@@ -15,13 +16,17 @@ interface Transaction {
     status: string;
     description: string;
     transactionDate: string;
+    amountPaid?: string;
+    balanceDue?: string;
 }
 
 export default function TransactionsPage() {
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
     const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+    const [paymentTransaction, setPaymentTransaction] = useState<Transaction | null>(null);
     const [filterStatus, setFilterStatus] = useState('');
 
     const fetchTransactions = async () => {
@@ -58,7 +63,7 @@ export default function TransactionsPage() {
     };
 
     const handleDelete = async (id: string) => {
-        if (!confirm('Are you sure you want to delete this draft?')) return;
+        if (!confirm('Are you sure you want to delete this transaction?')) return;
         try {
             await api.delete(`/transactions/${id}`);
             toast.success('Transaction deleted');
@@ -101,8 +106,9 @@ export default function TransactionsPage() {
                         onChange={(e) => setFilterStatus(e.target.value)}
                     >
                         <option value="">All Statuses</option>
-                        <option value="DRAFT">Draft</option>
-                        <option value="CONFIRMED">Confirmed</option>
+                        <option value="UNPAID">Unpaid</option>
+                        <option value="PARTIAL">Partial</option>
+                        <option value="PAID">Paid</option>
                         <option value="CANCELLED">Cancelled</option>
                     </select>
                 </div>
@@ -151,35 +157,43 @@ export default function TransactionsPage() {
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-center">
                                         <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full 
-                                            ${tx.status === 'CONFIRMED' ? 'bg-green-100 text-green-800' :
-                                                tx.status === 'DRAFT' ? 'bg-yellow-100 text-yellow-800' :
-                                                    'bg-gray-100 text-gray-800'}`}>
+                                            ${tx.status === 'PAID' ? 'bg-green-100 text-green-800' :
+                                                tx.status === 'PARTIAL' ? 'bg-blue-100 text-blue-800' :
+                                                    tx.status === 'UNPAID' ? 'bg-yellow-100 text-yellow-800' :
+                                                        'bg-gray-100 text-gray-800'}`}>
                                             {tx.status}
                                         </span>
                                     </td>
                                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                        {tx.status === 'DRAFT' && (
+                                        {(tx.status === 'UNPAID' || tx.status === 'PARTIAL') && (
                                             <div className="flex justify-end space-x-2">
+                                                {tx.status === 'UNPAID' && (
+                                                    <button
+                                                        onClick={() => openEditModal(tx)}
+                                                        className="text-blue-600 hover:text-blue-900"
+                                                        title="Edit"
+                                                    >
+                                                        <Pencil className="w-5 h-5" />
+                                                    </button>
+                                                )}
+                                                {tx.status === 'UNPAID' && (
+                                                    <button
+                                                        onClick={() => handleDelete(tx.id)}
+                                                        className="text-gray-600 hover:text-gray-900"
+                                                        title="Delete"
+                                                    >
+                                                        <Trash className="w-5 h-5" />
+                                                    </button>
+                                                )}
                                                 <button
-                                                    onClick={() => openEditModal(tx)}
-                                                    className="text-blue-600 hover:text-blue-900"
-                                                    title="Edit"
-                                                >
-                                                    <Pencil className="w-5 h-5" />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(tx.id)}
-                                                    className="text-gray-600 hover:text-gray-900"
-                                                    title="Delete"
-                                                >
-                                                    <Trash className="w-5 h-5" />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleStatusUpdate(tx.id, 'CONFIRMED')}
+                                                    onClick={() => {
+                                                        setPaymentTransaction(tx);
+                                                        setIsPaymentModalOpen(true);
+                                                    }}
                                                     className="text-green-600 hover:text-green-900"
-                                                    title="Confirm"
+                                                    title="Record Payment"
                                                 >
-                                                    <CheckCircle className="w-5 h-5" />
+                                                    <Banknote className="w-5 h-5" />
                                                 </button>
                                                 <button
                                                     onClick={() => handleStatusUpdate(tx.id, 'CANCELLED')}
@@ -206,6 +220,17 @@ export default function TransactionsPage() {
                         fetchTransactions();
                     }}
                     initialData={editingTransaction}
+                />
+            )}
+
+            {isPaymentModalOpen && paymentTransaction && (
+                <PaymentModal
+                    onClose={() => setIsPaymentModalOpen(false)}
+                    onSuccess={() => {
+                        setIsPaymentModalOpen(false);
+                        fetchTransactions();
+                    }}
+                    transaction={paymentTransaction}
                 />
             )}
         </div>

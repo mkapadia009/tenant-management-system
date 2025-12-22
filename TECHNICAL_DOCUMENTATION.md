@@ -1,136 +1,70 @@
-# Tenant Management System - Technical Documentation
+# Tenant Management System (TMS) - Technical Documentation
 
-## 1. Executive Summary
-The **Tenant Management System (TMS)** is a centralized control plane designed to manage "Investment SaaS" platforms. It allows administrators to onboard investment firms (Tenants), manage their subscription lifecycles, configure feature limits (e.g., Active Deals, Investor Counts), and track financial compliance via automated ledgering and commission tracking.
+## Overview
+The TMS is a multi-tenant SaaS management platform designed to handle tenant onboarding, subscription billing, add-on management, and commission calculations. It serves as a central hub for managing downstream SaaS applications (e.g., e-commerce stores) and syncing their configuration and status.
 
-## 2. System Architecture
+## Architecture
 
-The system follows a typical 3-tier architecture:
+### Backend (`/server`)
+- **Runtime:** Node.js + Express
+- **Language:** TypeScript
+- **Database:** PostgreSQL (managed via Prisma ORM)
+- **Authentication:** JWT (JSON Web Tokens)
+- **Key Libraries:**
+  - `prisma`: Database ORM and migrations.
+  - `express`: API framework.
+  - `axios`: For external SaaS synchronization.
+  - `bcrypt`: Password hashing.
+  - `jest`: Testing framework.
 
-*   **Frontend**: Next.js 14 (App Router) with Shadcn/UI & Tailwind CSS.
-*   **Backend**: Node.js with Express & TypeScript.
-*   **Database**: PostgreSQL managed via Prisma ORM.
+### Frontend (`/client`)
+- **Framework:** Next.js (App Router)
+- **Language:** TypeScript
+- **UI Library:** Shadcn/UI + Tailwind CSS
+- **State Management:** React Hooks + Context
+- **Data Fetching:** Axios
 
-```mermaid
-graph TD
-    user[Admin User] -->|HTTPS| fe[Next.js Frontend]
-    fe -->|REST API| be[Node.js Backend]
-    be -->|Prisma| db[(PostgreSQL)]
-    
-    subgraph "External Integrations"
-        be -->|Push Config| ext_api[External SaaS Platform]
-        ext_webhook[External Payment Gateway] -->|Webhook (Commission)| be
-    end
-```
+## Key Modules
 
-## 3. Domain Model (Investment SaaS)
+### 1. Authentication & RBAC
+- **Endpoints:** `/api/auth/login`, `/api/auth/profile`
+- **Roles:** `ADMIN`, `DEVOPS`, `USER`.
+- **Middleware:** `authenticateToken`, `requireRole`.
 
-The platform is tailored for the Investment domain:
+### 2. Client (Tenant) Management
+- **Endpoints:** `/api/clients`
+- **Functionality:** CRUD operations for tenants.
+- **Syncing:** Changes to Client status or config trigger background sync calls to the external SaaS platform defined in `externalApiUrl`.
 
-*   **Client (Tenant)**: An Investment Firm (e.g., "CapitalRoute Ventures").
-*   **Subscription Plan**: Defines the tier ("Launchpad", "Growth", "Institutional").
-    *   *Features*: JSON-based limits (e.g., `deal_limit: 5`, `investor_limit: 100`).
-*   **Addons**: Modular capabilities (e.g., "e-KYC Module", "Tax Reporting").
-    *   *Features*: Specific operation grants (e.g., `kyc_check: 500`).
-*   **Transaction**: Financial records, including subscription payments and **commission charges** from external deal closures.
+### 3. Subscriptions & Add-ons
+- **Models:** `SubscriptionPlan`, `Addon`, `ClientSubscription`, `ClientAddon`.
+- **Logic:**
+  - Plans and Add-ons define features and pricing.
+  - Assigning a plan/addon creates a record and triggers a sync.
+- **Sync Payload:** Includes `plan_id`, `features`, and `expiry`.
 
-## 4. Key Features & Implementation Details
+### 4. Financial Ledger & FIFO Reconciliation
+- **Objective:** Track payments and allocate them to invoices automatically.
+- **Components:**
+  - `Ledger`: Records Credits (Payments) and Debits (Adjustments).
+  - `Transaction`: Records Invoices/Charges (Debits).
+  - `TransactionAllocation`: Mapping table between Ledger entries and Transactions.
+- **Logic (`reconciliationService.ts`):**
+  - Incoming Payment -> Create Ledger Entry (Credit) -> Fetch UNPAID Transactions (Oldest First) -> Allocate amount until exhausted -> Update Statuses (`PARTIAL`/`PAID`).
 
-### 4.1. Granular Feature Configuration
-Plans and Addons utilize a flexible JSON schema in the database (`features` column) to define capabilities.
-*   **UI**: Admin can edit this JSON directly in the Dashboard.
-*   **Storage**: Stored as structured JSON in Postgres to allow schema-less evolution of product features.
+### 5. Webhooks
+- **Endpoint:** `/api/webhooks/transactions`
+- **Purpose:** receive real-time transaction data from the external SaaS (e.g., an order placed in a tenant's store).
+- **Security:** Validates `x-webhook-secret` header against the tenant's stored secret.
+- **Processing:** records the transaction and calculates commission based on the `CommissionConfig`.
 
-### 4.2. SaaS Configuration Sync (Outbound Integration)
-Whenever a tenant's subscription or addon changes, the system **pushes** the new configuration to the External SaaS Platform.
+## Deployment
+- **Database:** PostgreSQL 14+
+- **Environment Variables:**
+  - `DATABASE_URL`: Connection string.
+  - `JWT_SECRET`: Signing key.
+  - `PORT`: (Default 3001).
 
-*   **Trigger Points**: Subscription Change, Addon Applied/Removed.
-*   **Function**: `syncSaasConfig(clientId)`
-*   **Destination**: `POST [EXTERNAL_API_URL]/admin/tms/saas-config`
-*   **Payload**:
-    ```json
-    {
-      "tenant": { ... },
-      "subscription": {
-        "plan": "plan_growth_v1",
-        "features": { "deal_limit": 20, ... }
-      },
-      "addons": [ ... ]
-    }
-    ```
-*   **Audit**: Every sync attempt is logged in `AuditLog`.
-
-### 4.3. Transaction Webhook (Inbound Integration)
-The system exposes a secure webhook to receive transaction events from the external platform (e.g., when a deal is closed, and commission is due).
-
-*   **Endpoint**: `POST /api/webhooks/transactions`
-*   **Security**: Requires header `x-webhook-secret`.
-*   **Logic**:
-    1.  Validates Tenant ID.
-    2.  Calculates **Commission** (`amount * percentage / 100`).
-    3.  Creates a `Transaction` (Status: `DRAFT`) for the Commission amount.
-    4.  Stores the full external payload in `metadata` for reference.
-    5.  Idempotency: Uses `order_id` as a unique key (`externalId`) to prevent duplicate charges.
-
-**Example Payload:**
-```json
-{
-  "tenant_id": "uuid...",
-  "amount": 1000000,
-  "percentage": 2.5,
-  "order_id": "deal_123_close",
-  "config": { ... }
-}
-```
-
-## 5. Database Schema Key Highlights
-
-### `SubscriptionPlan` & `Addon`
-- `features` (Json): Stores the limits/capabilities.
-- `systemName` (String): Immutable identifier for code references (e.g., `plan_growth_v1`).
-
-### `Transaction`
-- `externalId` (String, Unique): ID from the external system (e.g., `order_id`) to ensure exactly-once processing.
-- `metadata` (Json): Stores the raw webhook payload for debugging/auditing.
-- `type`: `CHARGE` (for commissions), `PAYMENT` (for wallet credits).
-
-## 6. Setup & Verification
-
-### Prerequisites
-- Node.js > 18
-- PostgreSQL
-
-### Installation
-1.  **Backend**:
-    ```bash
-    cd server
-    npm install
-    # Setup .env with DATABASE_URL and WEBHOOK_SECRET
-    npx prisma migrate dev
-    npx prisma db seed # Seeds "Investment SaaS" data
-    npm run dev
-    ```
-2.  **Frontend**:
-    ```bash
-    cd client
-    npm install
-    npm run dev
-    ```
-
-### Testing the Webhook
-```bash
-curl -X POST http://localhost:3001/api/webhooks/transactions \
-  -H "Content-Type: application/json" \
-  -H "x-webhook-secret: your-webhook-secret" \
-  -d '{
-    "tenant_id": "EXISTING_CLIENT_ID",
-    "amount": 50000,
-    "percentage": 10,
-    "order_id": "test_order_01",
-    "payment_collection_id": "pc_123",
-    "product_id": "prod_abc",
-    "user_id": "u_123",
-    "config": {}
-  }'
-```
-Expected: HTTP 200 `{"status": "success"}`. Database has a new Transaction of 5000.
+## Testing
+- **Unit/Integration:** Run `npm test` in `/server`.
+- **Coverage:** Covers Auth, Client CRUD, Subscription flows, and Ledger reconciliation.

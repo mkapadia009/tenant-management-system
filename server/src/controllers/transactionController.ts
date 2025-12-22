@@ -11,10 +11,12 @@ export const createTransaction = async (req: Request, res: Response): Promise<vo
             data: {
                 clientId,
                 amount,
+                amountPaid: 0,
+                balanceDue: amount,
                 type,
                 method,
                 description,
-                status: 'DRAFT'
+                status: 'UNPAID'
             }
         });
 
@@ -49,7 +51,7 @@ export const getTransactions = async (req: Request, res: Response): Promise<void
 export const updateTransactionStatus = async (req: Request, res: Response): Promise<void> => {
     try {
         const { id } = req.params;
-        const { status } = req.body; // Expect CONFIRMED or CANCELLED
+        const { status } = req.body; // Expect PAID, PARTIAL (Manual), or CANCELLED
 
         const transaction = await prisma.transaction.findUnique({
             where: { id }
@@ -60,8 +62,8 @@ export const updateTransactionStatus = async (req: Request, res: Response): Prom
             return;
         }
 
-        if (transaction.status === 'CONFIRMED') {
-            res.status(400).json({ message: 'Transaction is already confirmed' });
+        if (transaction.status === 'PAID') {
+            res.status(400).json({ message: 'Transaction is already paid' });
             return;
         }
 
@@ -70,59 +72,49 @@ export const updateTransactionStatus = async (req: Request, res: Response): Prom
             return;
         }
 
-
         // Use transaction to ensure atomicity
         const result = await prisma.$transaction(async (prisma) => {
-            const updatedTransaction = await prisma.transaction.update({
-                where: { id },
-                data: { status }
-            });
+            let updatedTransaction;
 
-            if (status === 'CONFIRMED') {
-                // Create Ledger Entry
-                // Map TransactionType to Ledger Type (CREDIT/DEBIT)
-                // PAYMENT -> CREDIT
-                // REFUND -> DEBIT
-                // CHARGE -> DEBIT
-                // DISCOUNT -> CREDIT (Technically reduces amount due, but in ledger usually credit?)
-                // Actually, let's look at Ledger model. type is String // CREDIT, DEBIT.
-                // Logic:
-                // Incoming money (Payment): CREDIT
-                // Outgoing money (Refund): DEBIT
-                // Charge (Bill): DEBIT (Increases balance due? Or is ledger purely cash flow?)
-                // Usually Ledger tracks "Account Balance".
-                // If I pay, my balance (debt) goes down.
-                // Let's assume:
-                // CREDIT = Money received by system (Payment)
-                // DEBIT = Money returned (Refund) or Charge applied?
-
-                // Let's stick with the user request: "record if discounts and refund is given and we will also record charges"
-                // Standard Accounting:
-                // Asset (Cash) increases on Debit, Revenue increases on Credit.
-                // Client Account:
-                // Invoice (Charge) -> Debit Client Account (Increases AR)
-                // Payment -> Credit Client Account (Decreases AR)
-
-                // So:
-                // PAYMENT -> CREDIT
-                // CHARGE -> DEBIT
-                // REFUND -> DEBIT (Wait, refund implies we pay back, so AR increases? Or we pay cash?)
-                // If we refund a payment, we reverse the payment. So DEBIT.
-                // DISCOUNT -> CREDIT (Reduces amount due)
-
-                let ledgerType = 'CREDIT';
-                if (['CHARGE', 'REFUND', 'ADJ_DEBIT'].includes(updatedTransaction.type)) {
-                    ledgerType = 'DEBIT';
-                }
-
-                await prisma.ledger.create({
+            if (status === 'PAID') {
+                // Full Payment
+                // 1. Create Ledger Entry (Payment)
+                const ledgerEntry = await prisma.ledger.create({
                     data: {
-                        clientId: updatedTransaction.clientId,
-                        description: `[${updatedTransaction.type}] ${updatedTransaction.description || ''}`,
-                        amount: updatedTransaction.amount,
-                        type: ledgerType,
-                        transactionDate: updatedTransaction.transactionDate
+                        clientId: transaction.clientId,
+                        description: `[Payment] For ${transaction.description || 'Transaction'}`,
+                        amount: transaction.amount,
+                        type: 'CREDIT',
+                        status: 'ALLOCATED',
+                        unallocatedAmount: 0,
+                        transactionDate: new Date()
                     }
+                });
+
+                // 2. Create Allocation
+                await prisma.transactionAllocation.create({
+                    data: {
+                        transactionId: transaction.id,
+                        ledgerId: ledgerEntry.id,
+                        amount: transaction.amount
+                    }
+                });
+
+                // 3. Update Transaction
+                updatedTransaction = await prisma.transaction.update({
+                    where: { id },
+                    data: {
+                        status: 'PAID',
+                        amountPaid: transaction.amount,
+                        balanceDue: 0
+                    }
+                });
+
+            } else {
+                // For Cancelled or other status updates without money movement
+                updatedTransaction = await prisma.transaction.update({
+                    where: { id },
+                    data: { status }
                 });
             }
 
@@ -148,8 +140,8 @@ export const deleteTransaction = async (req: Request, res: Response): Promise<vo
             return;
         }
 
-        if (transaction.status !== 'DRAFT') {
-            res.status(400).json({ message: 'Only DRAFT transactions can be deleted' });
+        if (transaction.status !== 'UNPAID') {
+            res.status(400).json({ message: 'Only UNPAID transactions can be deleted' });
             return;
         }
 
@@ -173,8 +165,8 @@ export const updateTransaction = async (req: Request, res: Response): Promise<vo
             return;
         }
 
-        if (transaction.status !== 'DRAFT') {
-            res.status(400).json({ message: 'Only DRAFT transactions can be edited' });
+        if (transaction.status !== 'UNPAID') {
+            res.status(400).json({ message: 'Only UNPAID transactions can be edited' });
             return;
         }
 
@@ -183,6 +175,7 @@ export const updateTransaction = async (req: Request, res: Response): Promise<vo
             data: {
                 clientId,
                 amount,
+                balanceDue: amount, // Reset balance due if amount changes
                 type,
                 method,
                 description
@@ -192,6 +185,86 @@ export const updateTransaction = async (req: Request, res: Response): Promise<vo
         res.json(updatedTransaction);
     } catch (error) {
         console.error('Error updating transaction:', error);
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+export const recordPayment = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { id } = req.params;
+        const { amount, method, description } = req.body; // paymentAmount
+
+        if (!amount || Number(amount) <= 0) {
+            res.status(400).json({ message: 'Invalid payment amount' });
+            return;
+        }
+
+        const transaction = await prisma.transaction.findUnique({ where: { id } });
+
+        if (!transaction) {
+            res.status(404).json({ message: 'Transaction not found' });
+            return;
+        }
+
+        const currentBalance = Number(transaction.balanceDue);
+        const paymentAmount = Number(amount);
+
+        if (paymentAmount > currentBalance) {
+            res.status(400).json({
+                message: `Payment amount (${paymentAmount}) exceeds balance due (${currentBalance})`
+            });
+            return;
+        }
+
+        const result = await prisma.$transaction(async (prisma) => {
+            // 1. Create Ledger Entry
+            const ledgerEntry = await prisma.ledger.create({
+                data: {
+                    clientId: transaction.clientId,
+                    description: description || `[Payment] For ${transaction.description || 'Transaction'}`,
+                    amount: paymentAmount,
+                    type: 'CREDIT',
+                    status: 'ALLOCATED',
+                    unallocatedAmount: 0,
+                    transactionDate: new Date()
+                }
+            });
+
+            // 2. Create Allocation
+            await prisma.transactionAllocation.create({
+                data: {
+                    transactionId: transaction.id,
+                    ledgerId: ledgerEntry.id,
+                    amount: paymentAmount
+                }
+            });
+
+            // 3. Update Transaction
+            const newAmountPaid = Number(transaction.amountPaid) + paymentAmount;
+            const newBalance = Number(transaction.balanceDue) - paymentAmount;
+
+            let newStatus = transaction.status;
+            if (newBalance === 0) {
+                newStatus = 'PAID';
+            } else {
+                newStatus = 'PARTIAL';
+            }
+
+            const updatedTransaction = await prisma.transaction.update({
+                where: { id },
+                data: {
+                    status: newStatus,
+                    amountPaid: newAmountPaid,
+                    balanceDue: newBalance
+                }
+            });
+
+            return updatedTransaction;
+        });
+
+        res.json(result);
+
+    } catch (error) {
+        console.error('Error recording payment:', error);
         res.status(500).json({ message: 'Server error', error });
     }
 };

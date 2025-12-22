@@ -135,10 +135,17 @@ model Ledger {
   client      Client   @relation(fields: [clientId], references: [id])
   description String
   amount      Decimal
-  type        String   // CREDIT, DEBIT
+  type        String   // CREDIT (Payment), DEBIT (Refund/Correction)
+  
+  // Reconciliation Fields
+  unallocatedAmount Decimal @default(0) 
+  status            LedgerStatus @default(UNALLOCATED)
+  allocations       TransactionAllocation[]
+
   transactionDate DateTime @default(now())
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
 }
 
 model AuditLog {
@@ -198,10 +205,16 @@ enum TransactionType {
   ADJ_CREDIT
   ADJ_DEBIT
 }
+enum LedgerStatus {
+  UNALLOCATED
+  PARTIAL
+  ALLOCATED
+}
 
 enum TransactionStatus {
-  DRAFT
-  CONFIRMED
+  UNPAID
+  PARTIAL
+  PAID
   CANCELLED
 }
 
@@ -219,13 +232,31 @@ model Transaction {
   clientId        String
   client          Client            @relation(fields: [clientId], references: [id])
   amount          Decimal
+  
+  // Reconciliation Fields
+  amountPaid      Decimal           @default(0)
+  balanceDue      Decimal           @default(0) // Should ideally match amount initially
+
   type            TransactionType
   method          TransactionMethod
-  status          TransactionStatus @default(DRAFT)
+  status          TransactionStatus @default(UNPAID)
   description     String?
   externalId      String?           @unique // For identifying external transactions (e.g. order_id)
   metadata        Json?             // Stores raw payload from external webhook
+  
+  allocations     TransactionAllocation[]
+
   transactionDate DateTime          @default(now())
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
+}
+
+model TransactionAllocation {
+  id            String      @id @default(uuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id])
+  ledgerId      String
+  ledger        Ledger      @relation(fields: [ledgerId], references: [id])
+  amount        Decimal
+  createdAt     DateTime    @default(now())
 }

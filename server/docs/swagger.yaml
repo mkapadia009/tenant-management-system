@@ -1,13 +1,15 @@
 openapi: 3.0.0
 info:
-  title: Tenant Management System API
-  description: API documentation for the SaaS Tenant & Commission Management System.
-  version: 1.0.0
+  title: Tenant Management System (TMS) API
+  description: |
+    Comprehensive API documentation for the SaaS Tenant & Commission Management System.
+    Manages Tenants (Clients), Subscriptions, Addons, Commissions, and External Syncing.
+  version: 1.1.0
 servers:
   - url: http://localhost:3001/api
     description: Local Development Server
-  - url: https://hypermagically-unboyish-columbus.ngrok-free.dev/api
-    description: Public Ngrok Tunnel
+  - url: https://your-ngrok-url.ngrok.io/api
+    description: Public Tunnel
 
 components:
   securitySchemes:
@@ -16,21 +18,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
     
-    # Custom Auth for Integration Endpoints
-    tenantId:
-      type: apiKey
-      in: header
-      name: x-tenant-id
-    integrationSecret:
-      type: apiKey
-      in: header
-      name: x-integration-secret
-    
-    # Auth for Webhook
     webhookSecret:
       type: apiKey
       in: header
       name: x-webhook-secret
+      description: Authentication for inbound webhooks from external platforms.
 
   schemas:
     Client:
@@ -44,115 +36,314 @@ components:
         email:
           type: string
           format: email
-        externalApiKey:
+        status:
           type: string
-          description: Key used by TMS to call external systems (Outbound)
+          enum: [ACTIVE, INACTIVE]
+        externalApiUrl:
+          type: string
+          description: URL where config updates are pushed.
         webhookSecret:
           type: string
-          description: Secret used by external systems to call TMS (Inbound)
     
-    Transaction:
+    SubscriptionPlan:
       type: object
       properties:
         id:
           type: string
           format: uuid
-        amount:
-          type: number
-        type:
+        name:
           type: string
-          enum: [PAYMENT, REFUND, CHARGE, ADJ_CREDIT, ADJ_DEBIT]
-        status:
+        systemName:
           type: string
-          enum: [DRAFT, CONFIRMED, CANCELLED]
-        description:
-          type: string
-        externalId:
-          type: string
-        transactionDate:
-          type: string
-          format: date-time
+        features:
+          type: object
+          description: JSON object defining plan limits.
     
-    ExternalTransactionPayload:
+    Addon:
       type: object
-      required:
-        - tenant_id
-        - amount
-        - percentage
-        - order_id
       properties:
-        tenant_id:
+        id:
           type: string
           format: uuid
-          description: Our Client ID
-        payment_collection_id:
+        name:
           type: string
-        product_id:
+        systemName:
           type: string
-        amount:
-          type: number
-          description: Total transaction amount
-        percentage:
-          type: number
-          description: Commission percentage to calculate charge
-        order_id:
-          type: string
-          description: External Order ID (used for idempotency)
-        user_id:
-          type: string
-        config:
+        features:
           type: object
+    
+    CommissionConfig:
+      type: object
+      properties:
+        model:
+          type: string
+          enum: [PER_TRANSACTION, DEAL_CLOSURE]
+        type:
+          type: string
+          enum: [FLAT_PERCENTAGE, FLAT_FEE, TIERED_PERCENTAGE, TIERED_FEE]
+        flatRate:
+          type: number
+        slabs:
+          type: array
+          items:
+            type: object
+            properties:
+              minAmount:
+                type: number
+              maxAmount:
+                type: number
+                nullable: true
+              value:
+                type: number
 
 paths:
   # --------------------
-  # INTEGRATION API
+  # CLIENTS (TENANTS)
   # --------------------
-  /integration/transactions:
+  /clients:
     get:
-      summary: Fetch Tenant Transactions
-      description: Allows external systems to retrieve transaction history for a specific tenant.
-      tags:
-        - Integration
-      security:
-        - tenantId: []
-          integrationSecret: []
-      parameters:
-        - in: query
-          name: page
-          schema:
-            type: integer
-            default: 1
-        - in: query
-          name: limit
-          schema:
-            type: integer
-            default: 50
-        - in: query
-          name: search
-          schema:
-            type: string
-          description: Fuzzy search in description or externalId
-        - in: query
-          name: status
-          schema:
-            type: string
-            enum: [DRAFT, CONFIRMED, CANCELLED]
+      summary: List all tenants
+      tags: [Tenants]
+      security: [{ bearerAuth: [] }]
       responses:
         '200':
-          description: Successful response
+          description: List of tenants
           content:
             application/json:
-              example:
-                status: success
-                meta:
-                  total_count: 1
-                  page: 1
-                  limit: 50
-                data:
-                  - id: "tx_123"
-                    amount: 100.00
-                    status: "CONFIRMED"
-                    description: "Order #999"
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Client'
+    post:
+      summary: Create a new tenant
+      tags: [Tenants]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string }
+                email: { type: string }
+                externalApiUrl: { type: string }
+      responses:
+        '201':
+          description: Tenant created
+
+  /clients/{id}:
+    get:
+      summary: Get tenant details
+      tags: [Tenants]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Tenant details
+    put:
+      summary: Update tenant (Triggers Sync)
+      tags: [Tenants]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Client'
+      responses:
+        '200':
+          description: Updated successfully
+    delete:
+      summary: Delete tenant (Soft delete)
+      tags: [Tenants]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Deleted successfully
+
+  # --------------------
+  # SUBSCRIPTIONS & ADDONS
+  # --------------------
+  /clients/{id}/subscriptions:
+    post:
+      summary: Assign Plan to Tenant (Triggers Sync)
+      tags: [Subscriptions]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [planId, startDate]
+              properties:
+                planId: { type: string }
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+      responses:
+        '201':
+          description: Plan assigned
+
+  /clients/{id}/subscriptions/{subId}:
+    delete:
+      summary: Remove Plan from Tenant (Triggers Sync)
+      tags: [Subscriptions]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: subId
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Subscription removed
+
+  /clients/{id}/addons:
+    post:
+      summary: Assign Addon to Tenant (Triggers Sync)
+      tags: [Addons]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addonId, startDate]
+              properties:
+                addonId: { type: string }
+                startDate: { type: string, format: date }
+                endDate: { type: string, format: date }
+      responses:
+        '201':
+          description: Addon assigned
+
+  /clients/{id}/addons/{addonId}:
+    delete:
+      summary: Remove Addon from Tenant (Triggers Sync)
+      tags: [Addons]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+        - in: path
+          name: addonId
+          required: true
+          schema: { type: string }
+      responses:
+        '204':
+          description: Addon removed
+
+  # --------------------
+  # COMMISSION
+  # --------------------
+  /clients/{id}/commission:
+    get:
+      summary: Get Commission Configuration
+      tags: [Commission]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Commission config
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionConfig'
+    put:
+      summary: Update Commission Configuration (Triggers Sync)
+      tags: [Commission]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommissionConfig'
+      responses:
+        '200':
+          description: Configuration updated
+
+  # --------------------
+  # LEDGER & PAYMENTS
+  # --------------------
+  /clients/{id}/ledger:
+    get:
+      summary: Get Client Ledger History
+      tags: [Ledger]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Ledger entries
+    post:
+      summary: Record Payment (FIFO Allocation)
+      tags: [Ledger]
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, method]
+              properties:
+                amount: { type: number }
+                method:
+                  type: string
+                  enum: [ONLINE, BANK_TRANSFER, UPI, CASH, CHECK, OTHER]
+                description: { type: string }
+      responses:
+        '201':
+          description: Payment recorded and allocated
 
   # --------------------
   # WEBHOOKS
@@ -160,98 +351,20 @@ paths:
   /webhooks/transactions:
     post:
       summary: Report External Transaction
-      description: Receive transaction events from external platforms. Calculates commission and creates a transaction record.
-      tags:
-        - Webhooks
-      security:
-        - webhookSecret: []
+      tags: [Webhooks]
+      security: [{ webhookSecret: [] }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ExternalTransactionPayload'
-      responses:
-        '200':
-          description: Transaction processed successfully
-          content:
-            application/json:
-              example:
-                status: "success"
-                message: "Transaction processed successfully"
-                data:
-                  id: "tx_12345"
-                  amount: 100.0
-                  status: "DRAFT"
-                  description: "Commission for Order #999"
-        '401':
-          description: Invalid Webhook Secret
-
-  # --------------------
-  # AUTHENTICATION
-  # --------------------
-  /auth/login:
-    post:
-      summary: Admin Login
-      tags:
-        - Auth
-      requestBody:
-        content:
-          application/json:
-            schema:
               type: object
+              required: [tenant_id, amount, percentage, order_id]
               properties:
-                email:
-                  type: string
-                password:
-                  type: string
+                tenant_id: { type: string }
+                amount: { type: number }
+                percentage: { type: number }
+                order_id: { type: string }
       responses:
         '200':
-          description: Login successful, returns JWT
-
-  # --------------------
-  # CORE RESOURCES
-  # --------------------
-  /clients:
-    get:
-      summary: List Clients
-      tags:
-        - Clients
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: List of clients
-  
-  /clients/{id}/regenerate-keys:
-    post:
-      summary: Regenerate Webhook Secret
-      tags:
-        - Clients
-      security:
-        - bearerAuth: []
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Returns new secret
-          content:
-            application/json:
-              example:
-                message: "Webhook Secret regenerated successfully"
-                webhookSecret: "whsec_new_random_string"
-
-  /transactions:
-    get:
-      summary: List All Transactions (Admin)
-      tags:
-        - Transactions
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: List of transactions
+          description: Processed

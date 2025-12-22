@@ -1,5 +1,5 @@
 import express from 'express';
-import { createTransaction, getTransactions, updateTransactionStatus, deleteTransaction, updateTransaction } from '../controllers/transactionController';
+import { createTransaction, getTransactions, updateTransactionStatus, deleteTransaction, updateTransaction, recordPayment } from '../controllers/transactionController';
 import { authenticateToken, requireRole } from '../middleware/authMiddleware';
 
 const router = express.Router();
@@ -18,10 +18,13 @@ router.post('/', requireRole('ADMIN'), createTransaction);
 // Update status (Admin only)
 router.put('/:id/status', requireRole('ADMIN'), updateTransactionStatus);
 
-// Edit Transaction (Draft only)
+// Record Payment (Admin only)
+router.post('/:id/payment', requireRole('ADMIN'), recordPayment);
+
+// Edit Transaction (Charged only)
 router.put('/:id', requireRole('ADMIN'), updateTransaction);
 
-// Delete Transaction (Draft only)
+// Delete Transaction (Charged only)
 router.delete('/:id', requireRole('ADMIN'), deleteTransaction);
 
 export default router;

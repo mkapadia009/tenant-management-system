@@ -13,6 +13,7 @@ export default function DashboardLayout({
 }) {
     const { user, logout, isLoading } = useAuth();
     const router = useRouter();
+    const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
 
     React.useEffect(() => {
         if (!isLoading && !user) {
@@ -56,7 +57,7 @@ export default function DashboardLayout({
                         </Link>
                     ))}
                     <button
-                        onClick={logout}
+                        onClick={() => setShowLogoutConfirm(true)}
                         className="flex w-full items-center px-4 py-3 text-gray-300 hover:bg-indigo-800 hover:text-white rounded-md transition-colors mt-auto"
                     >
                         <LogOut className="mr-3 h-5 w-5" />
@@ -80,6 +81,29 @@ export default function DashboardLayout({
                     {children}
                 </main>
             </div>
+            {/* Logout Confirmation Modal */}
+            {showLogoutConfirm && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+                    <div className="bg-white rounded-lg p-6 w-full max-w-sm shadow-xl">
+                        <h3 className="text-lg font-bold mb-2 text-gray-900">Confirm Sign Out</h3>
+                        <p className="text-gray-600 mb-6">Are you sure you want to sign out?</p>
+                        <div className="flex justify-end space-x-3">
+                            <button
+                                onClick={() => setShowLogoutConfirm(false)}
+                                className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded font-medium"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => logout()}
+                                className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 font-medium"
+                            >
+                                Sign Out
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

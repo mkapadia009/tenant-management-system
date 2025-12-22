@@ -10,18 +10,38 @@ const generateKey = (prefix: string) => `${prefix}_${randomBytes(24).toString('h
 export const getClients = async (req: Request, res: Response): Promise<void> => {
     console.log('getClients called');
     try {
-        const clients = await prisma.client.findMany({
-            include: {
-                _count: {
-                    select: { customers: true, subscriptions: true, instances: true }
+        const [clients, balances] = await Promise.all([
+            prisma.client.findMany({
+                include: {
+                    _count: {
+                        select: { customers: true, subscriptions: true, instances: true }
+                    },
+                    subscriptions: {
+                        orderBy: { endDate: 'desc' },
+                        take: 1
+                    }
                 }
-            }
-        });
-        // Mask keys in list view
+            }),
+            prisma.transaction.groupBy({
+                by: ['clientId'],
+                _sum: {
+                    balanceDue: true
+                },
+                where: {
+                    balanceDue: { gt: 0 }
+                }
+            })
+        ]);
+
+        // Create a map for quick access
+        const balanceMap = new Map(balances.map(b => [b.clientId, b._sum.balanceDue || 0]));
+
+        // Mask keys and add pendingBalance
         const safeClients = clients.map(c => ({
             ...c,
             externalApiKey: c.externalApiKey ? `${c.externalApiKey.substring(0, 8)}...` : null,
             webhookSecret: c.webhookSecret ? `${c.webhookSecret.substring(0, 8)}...` : null,
+            pendingBalance: balanceMap.get(c.id) || 0
         }));
         res.json(safeClients);
     } catch (error) {
@@ -33,33 +53,46 @@ export const getClients = async (req: Request, res: Response): Promise<void> => 
 export const getClient = async (req: Request, res: Response): Promise<void> => {
     try {
         const { id } = req.params;
-        const client = await prisma.client.findUnique({
-            where: { id },
-            include: {
-                customers: true,
-                subscriptions: {
-                    include: { plan: true },
-                    orderBy: { createdAt: 'desc' },
-                },
-                addons: {
-                    include: { addon: true }
-                },
-                instances: true,
-                ledger: {
-                    orderBy: { transactionDate: 'desc' },
-                    take: 50
-                },
-                transactions: {
-                    orderBy: { transactionDate: 'desc' },
-                    take: 10
+        const [client, balanceAgg] = await Promise.all([
+            prisma.client.findUnique({
+                where: { id },
+                include: {
+                    customers: true,
+                    subscriptions: {
+                        include: { plan: true },
+                        orderBy: { createdAt: 'desc' },
+                    },
+                    addons: {
+                        include: { addon: true }
+                    },
+                    instances: true,
+                    ledger: {
+                        orderBy: { transactionDate: 'desc' },
+                        take: 50
+                    },
+                    transactions: {
+                        orderBy: { transactionDate: 'desc' },
+                        take: 10
+                    }
                 }
-            }
-        });
+            }),
+            prisma.transaction.aggregate({
+                _sum: {
+                    balanceDue: true
+                },
+                where: {
+                    clientId: id,
+                    balanceDue: { gt: 0 }
+                }
+            })
+        ]);
 
         if (!client) {
             res.status(404).json({ message: 'Client not found' });
             return;
         }
+
+        const pendingBalance = balanceAgg._sum.balanceDue || 0;
 
         // Fetch audit logs separately since there is no FK relation
         const auditLogs = await prisma.auditLog.findMany({
@@ -72,9 +105,7 @@ export const getClient = async (req: Request, res: Response): Promise<void> => {
         });
 
         // Do NOT mask keys here - the details page needs to show them (usually behind a toggle in FE)
-        // Or send them masked and have a separate reveal endpoint? 
-        // For MVP/Admin dashboard, sending them to the frontend is acceptable as long as FE handles masking.
-        res.json({ ...client, auditLogs });
+        res.json({ ...client, auditLogs, pendingBalance });
     } catch (error) {
         console.error('Error fetching client:', error);
         res.status(500).json({ message: 'Server error', error });
@@ -260,6 +291,52 @@ export const removeClientSubscription = async (req: Request, res: Response): Pro
     }
 };
 
+export const updateClientSubscription = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { id, subId } = req.params;
+        const { planId, startDate, endDate, status } = req.body;
+
+        const updatedSub = await prisma.clientSubscription.update({
+            where: { id: subId },
+            data: {
+                planId,
+                startDate: startDate ? new Date(startDate) : undefined,
+                endDate: endDate ? new Date(endDate) : null,
+                status
+            }
+        });
+
+        syncSaasConfig(id).catch(err => console.error('[UpdateSub] Sync Error:', err));
+        res.json(updatedSub);
+    } catch (error) {
+        console.error('Error updating subscription:', error);
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+
+export const updateClientAddon = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const { id, addonId } = req.params;
+        const { addonId: newAddonId, startDate, endDate, status } = req.body;
+
+        const updatedAddon = await prisma.clientAddon.update({
+            where: { id: addonId },
+            data: {
+                addonId: newAddonId,
+                startDate: startDate ? new Date(startDate) : undefined,
+                endDate: endDate ? new Date(endDate) : null,
+                status
+            }
+        });
+
+        syncSaasConfig(id).catch(err => console.error('[UpdateAddon] Sync Error:', err));
+        res.json(updatedAddon);
+    } catch (error) {
+        console.error('Error updating addon:', error);
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+
 import { syncSaasConfig } from '../utils/externalSync';
 
 export const updateClient = async (req: Request, res: Response): Promise<void> => {
@@ -348,6 +425,59 @@ export const regenerateClientKeys = async (req: Request, res: Response): Promise
         });
     } catch (error) {
         console.error('Error regenerating keys:', error);
+        res.status(500).json({ message: 'Server error', error });
+    }
+};
+
+export const getDashboardStats = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const now = new Date();
+        const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        const nextMonthFirstDay = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+        const next30Days = new Date();
+        next30Days.setDate(next30Days.getDate() + 30);
+
+        const [totalClients, activeInstances, revenueAgg, pendingSubscriptions] = await Promise.all([
+            // 1. Total Clients
+            prisma.client.count(),
+
+            // 2. Active Instances
+            prisma.instance.count({
+                where: { status: 'RUNNING' }
+            }),
+
+            // 3. Monthly Revenue (Payments in current month)
+            prisma.transaction.aggregate({
+                _sum: { amount: true },
+                where: {
+                    type: 'PAYMENT',
+                    transactionDate: {
+                        gte: firstDayOfMonth,
+                        lt: nextMonthFirstDay
+                    }
+                }
+            }),
+
+            // 4. Pending Renewals (Active subs ending in next 30 days)
+            prisma.clientSubscription.count({
+                where: {
+                    status: 'ACTIVE',
+                    endDate: {
+                        gte: now,
+                        lte: next30Days
+                    }
+                }
+            })
+        ]);
+
+        res.json({
+            totalClients,
+            activeInstances,
+            totalRevenue: Number(revenueAgg._sum?.amount ?? 0),
+            pendingSubscriptions
+        });
+    } catch (error) {
+        console.error('Error fetching dashboard stats:', error);
         res.status(500).json({ message: 'Server error', error });
     }
 };

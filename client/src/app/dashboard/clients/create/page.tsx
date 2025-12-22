@@ -44,10 +44,11 @@ export default function CreateClientPage() {
                 // But better to at least try.
                 // Given the instructions, I should ensure it works. 
                 // I'll enable the fetch call but wrap in try/catch safely.
-                const res = await api.get('/subscription-plans'); // This might 404 if not implemented
+                const res = await api.get('/subscriptions/plans');
                 setPlans(res.data);
             } catch (err) {
-                console.log('Failed to fetch plans, using defaults/empty');
+                console.error('Failed to fetch plans', err);
+                toast.error('Failed to load subscription plans');
             }
         };
         fetchPlans();

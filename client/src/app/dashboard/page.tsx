@@ -16,20 +16,12 @@ export default function Dashboard() {
     useEffect(() => {
         const fetchStats = async () => {
             try {
-                // Mock API call or real one if endpoints exist
-                // For now, let's just use dummy data logic or assume api.get('/dashboard/stats') exists
-                // If not, we can fetch clients and calculate locally for MVP
-                const clientsRes = await api.get('/clients');
-                const clients = Array.isArray(clientsRes.data) ? clientsRes.data : [];
-                const totalClients = clients.length;
-                const activeInstances = clients.reduce((acc: number, c: any) => acc + (c._count?.instances || 0), 0);
-
-                // quick revenue calc (mock)
+                const response = await api.get('/clients/stats');
                 setStats({
-                    totalClients,
-                    activeInstances,
-                    totalRevenue: 125000,
-                    pendingSubscriptions: 3
+                    totalClients: response.data.totalClients,
+                    activeInstances: response.data.activeInstances,
+                    totalRevenue: response.data.totalRevenue,
+                    pendingSubscriptions: response.data.pendingSubscriptions
                 });
             } catch (error) {
                 console.error("Failed to load stats", error);
@@ -45,12 +37,12 @@ export default function Dashboard() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">Total Tenants</CardTitle>
+                        <CardTitle className="text-sm font-medium">Onboarded Tenants</CardTitle>
                         <Users className="h-4 w-4 text-muted-foreground" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">{stats.totalClients}</div>
-                        <p className="text-xs text-muted-foreground">+2 from last month</p>
+
                     </CardContent>
                 </Card>
 
@@ -61,7 +53,7 @@ export default function Dashboard() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">{stats.activeInstances}</div>
-                        <p className="text-xs text-muted-foreground">+5 new deployments</p>
+
                     </CardContent>
                 </Card>
 
@@ -72,7 +64,7 @@ export default function Dashboard() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">₹{stats.totalRevenue.toLocaleString()}</div>
-                        <p className="text-xs text-muted-foreground">+12% from last month</p>
+
                     </CardContent>
                 </Card>
 
@@ -83,33 +75,12 @@ export default function Dashboard() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">{stats.pendingSubscriptions}</div>
-                        <p className="text-xs text-muted-foreground">Requires attention</p>
+
                     </CardContent>
                 </Card>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Placeholders for charts or recent activity */}
-                <Card className="col-span-1">
-                    <CardHeader>
-                        <CardTitle>Recent Activity</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="space-y-4">
-                            <div className="flex items-center">
-                                <Activity className="w-4 h-4 mr-2 text-indigo-500" />
-                                <span className="text-sm">Tenant X updated subscription</span>
-                                <span className="ml-auto text-xs text-gray-500">2m ago</span>
-                            </div>
-                            <div className="flex items-center">
-                                <Activity className="w-4 h-4 mr-2 text-green-500" />
-                                <span className="text-sm">New Instance Provisioned</span>
-                                <span className="ml-auto text-xs text-gray-500">1h ago</span>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
+
         </div>
     );
 }

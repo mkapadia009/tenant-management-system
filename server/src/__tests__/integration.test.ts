@@ -237,18 +237,17 @@ describe('Backend Integration & DB Verification', () => {
         expect(dbAddon?.isActive).toBe(false);
     });
 
-    test('Ledger - Create Transaction should update DB', async () => {
-        const transaction = {
-            clientId: createdClientId,
-            description: 'Jest Test Transaction',
+    test('Ledger - Record Payment should update DB (FIFO)', async () => {
+        const payment = {
             amount: 50.00,
-            type: 'CREDIT'
+            method: 'ONLINE',
+            description: 'Jest Test Payment'
         };
 
         const res = await request(API_URL)
-            .post('/ledger')
+            .post(`/clients/${createdClientId}/ledger`)
             .set('Authorization', `Bearer ${adminToken}`)
-            .send(transaction);
+            .send(payment);
 
         expect(res.status).toBe(201);
 
@@ -256,7 +255,7 @@ describe('Backend Integration & DB Verification', () => {
         const dbTx = await prisma.ledger.findFirst({
             where: {
                 clientId: createdClientId,
-                description: 'Jest Test Transaction'
+                description: 'Jest Test Payment'
             }
         });
         expect(dbTx).toBeDefined();
@@ -439,4 +438,25 @@ describe('Backend Integration & DB Verification', () => {
         expect(dbConfig?.slabs).toHaveLength(2);
         expect(dbConfig?.model).toBe('DEAL_CLOSURE');
     });
+
+    test('Global Ledger - Should return all ledger entries', async () => {
+        // Ensure there is at least one ledger entry from previous tests
+        // (The 'Record Payment' test creates one)
+
+        const res = await request(API_URL)
+            .get('/ledger')
+            .set('Authorization', `Bearer ${adminToken}`);
+
+        expect(res.status).toBe(200);
+        expect(Array.isArray(res.body)).toBe(true);
+        expect(res.body.length).toBeGreaterThan(0);
+
+        // Helper to check structure
+        const firstEntry = res.body[0];
+        expect(firstEntry).toHaveProperty('id');
+        expect(firstEntry).toHaveProperty('amount');
+        expect(firstEntry).toHaveProperty('client');
+        expect(firstEntry.client).toHaveProperty('name');
+    });
 });
+

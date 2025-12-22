@@ -90,7 +90,7 @@ export default function TransactionModal({ onClose, onSuccess, initialData }: Tr
                     method: formData.method,
                     description: formData.description
                 });
-                toast.success('Transaction draft created');
+                toast.success('Transaction created');
             }
             onSuccess();
         } catch (error: unknown) {
@@ -189,7 +189,7 @@ export default function TransactionModal({ onClose, onSuccess, initialData }: Tr
                             disabled={loading}
                             className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 flex items-center disabled:opacity-50"
                         >
-                            <Check className="w-4 h-4 mr-2" /> {loading ? 'Saving...' : (initialData ? 'Update' : 'Create Draft')}
+                            <Check className="w-4 h-4 mr-2" /> {loading ? 'Saving...' : (initialData ? 'Update' : 'Create Transaction')}
                         </button>
                     </div>
                 </form>

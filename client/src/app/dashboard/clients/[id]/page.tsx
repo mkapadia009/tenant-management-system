@@ -3,13 +3,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../../../../lib/api';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText, Key, Lock, RefreshCw, Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { ArrowLeft, User, Mail, Phone, MapPin, CreditCard, Database, FileText, Key, Lock, RefreshCw, Copy, Eye, EyeOff, Trash2, Edit, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { Input } from '../../../../components/ui/input';
 
 import CommissionForm from '../../../../components/CommissionForm';
 import AssignPlanModal from '../../../../components/AssignPlanModal';
 import AssignAddonModal from '../../../../components/AssignAddonModal';
+import LedgerPaymentModal from '../../../../components/LedgerPaymentModal';
 import AuditLogViewer from '../../../../components/AuditLogViewer';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../../components/ui/tabs';
@@ -24,6 +25,9 @@ export default function ClientDetailsPage() {
     const [loading, setLoading] = useState(true);
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
     const [isAddonModalOpen, setIsAddonModalOpen] = useState(false);
+    const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+    const [editingSubscription, setEditingSubscription] = useState<any>(null);
+    const [editingAddon, setEditingAddon] = useState<any>(null);
     const [showApiKey, setShowApiKey] = useState(false);
     const [showWebhookSecret, setShowWebhookSecret] = useState(false);
     const [regenerating, setRegenerating] = useState(false);
@@ -155,6 +159,34 @@ export default function ClientDetailsPage() {
                             </CardContent>
                         </Card>
 
+                        {/* Balance Card */}
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-lg flex items-center gap-2">
+                                    <CreditCard className="w-5 h-5 text-slate-700" /> Pending Balance
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="flex flex-col items-center justify-center py-6">
+                                    <div className={`text-4xl font-bold ${client.pendingBalance > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                        ₹{Number(client.pendingBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                    </div>
+                                    <p className="text-slate-500 mt-2">Total Outstanding</p>
+                                    {client.pendingBalance > 0 && (
+                                        <Button className="mt-4 bg-indigo-600" onClick={() => {
+                                            // Switch to finance tab
+                                            const financeTab = document.querySelector('[data-state="inactive"][value="finance"]') as HTMLElement;
+                                            if (financeTab) financeTab.click();
+                                            // And/Or open payment modal
+                                            setIsPaymentModalOpen(true);
+                                        }}>
+                                            Pay Now
+                                        </Button>
+                                    )}
+                                </div>
+                            </CardContent>
+                        </Card>
+
                         <div className="space-y-6">
                             {/* Subscriptions */}
                             <Card>
@@ -170,17 +202,26 @@ export default function ClientDetailsPage() {
                                                 <div className="flex-1">
                                                     <div className="font-semibold text-indigo-700">{sub.plan.name}</div>
                                                     <div className="flex justify-between items-center mt-2">
-                                                        <Badge variant={sub.status === 'ACTIVE' ? 'success' : 'secondary'}>
-                                                            {sub.status}
+                                                        <Badge variant={
+                                                            (sub.endDate && new Date(sub.endDate) < new Date()) || sub.status === 'EXPIRED'
+                                                                ? 'destructive'
+                                                                : sub.status === 'ACTIVE' ? 'success' : 'secondary'
+                                                        }>
+                                                            {(sub.endDate && new Date(sub.endDate) < new Date()) ? 'EXPIRED' : sub.status}
                                                         </Badge>
                                                         <span className="text-xs text-slate-700 mr-2">
                                                             {sub.endDate ? `Ends: ${new Date(sub.endDate).toLocaleDateString()}` : 'Auto-renew'}
                                                         </span>
                                                     </div>
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => handleDeleteSubscription(sub.id)}>
-                                                    <Trash2 className="w-4 h-4" />
-                                                </Button>
+                                                <div className="flex space-x-2">
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-400 hover:text-blue-600 hover:bg-blue-50" onClick={() => { setEditingSubscription(sub); setIsAssignModalOpen(true); }}>
+                                                        <Pencil className="w-4 h-4" />
+                                                    </Button>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => handleDeleteSubscription(sub.id)}>
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </Button>
+                                                </div>
                                             </div>
                                         ))
                                     ) : (
@@ -206,17 +247,26 @@ export default function ClientDetailsPage() {
                                                 <div className="flex-1">
                                                     <div className="font-semibold text-indigo-700">{clientAddon.addon.name}</div>
                                                     <div className="flex justify-between items-center mt-2">
-                                                        <Badge variant={clientAddon.status === 'ACTIVE' ? 'success' : 'secondary'}>
-                                                            {clientAddon.status}
+                                                        <Badge variant={
+                                                            (clientAddon.endDate && new Date(clientAddon.endDate) < new Date()) || clientAddon.status === 'EXPIRED'
+                                                                ? 'destructive'
+                                                                : clientAddon.status === 'ACTIVE' ? 'success' : 'secondary'
+                                                        }>
+                                                            {(clientAddon.endDate && new Date(clientAddon.endDate) < new Date()) ? 'EXPIRED' : clientAddon.status}
                                                         </Badge>
                                                         <span className="text-xs text-slate-700 mr-2">
                                                             {clientAddon.endDate ? `Ends: ${new Date(clientAddon.endDate).toLocaleDateString()}` : 'Never'}
                                                         </span>
                                                     </div>
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => handleDeleteAddon(clientAddon.id)}>
-                                                    <Trash2 className="w-4 h-4" />
-                                                </Button>
+                                                <div className="flex space-x-2">
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-400 hover:text-blue-600 hover:bg-blue-50" onClick={() => { setEditingAddon(clientAddon); setIsAddonModalOpen(true); }}>
+                                                        <Pencil className="w-4 h-4" />
+                                                    </Button>
+                                                    <Button variant="ghost" size="icon" className="h-6 w-6 text-red-400 hover:text-red-600 hover:bg-red-50" onClick={() => handleDeleteAddon(clientAddon.id)}>
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </Button>
+                                                </div>
                                             </div>
                                         ))
                                     ) : (
@@ -339,8 +389,11 @@ export default function ClientDetailsPage() {
 
                 <TabsContent value="finance">
                     <Card>
-                        <CardHeader>
+                        <CardHeader className="flex flex-row items-center justify-between">
                             <CardTitle>Transaction Ledger</CardTitle>
+                            <Button className="bg-green-600 hover:bg-green-700" onClick={() => setIsPaymentModalOpen(true)}>
+                                + Record Payment (FIFO)
+                            </Button>
                         </CardHeader>
                         <CardContent>
                             {client.ledger && client.ledger.length > 0 ? (
@@ -434,22 +487,35 @@ export default function ClientDetailsPage() {
             {isAssignModalOpen && (
                 <AssignPlanModal
                     clientId={id as string}
-                    onClose={() => setIsAssignModalOpen(false)}
+                    onClose={() => { setIsAssignModalOpen(false); setEditingSubscription(null); }}
                     onSuccess={() => {
                         setIsAssignModalOpen(false);
+                        setEditingSubscription(null);
                         fetchClient();
                     }}
+                    editingSubscription={editingSubscription}
                 />
             )}
 
             {isAddonModalOpen && (
                 <AssignAddonModal
                     clientId={id as string}
-                    onClose={() => setIsAddonModalOpen(false)}
+                    onClose={() => { setIsAddonModalOpen(false); setEditingAddon(null); }}
                     onSuccess={() => {
                         setIsAddonModalOpen(false);
+                        setEditingAddon(null);
                         fetchClient();
                     }}
+                    editingAddon={editingAddon}
+                />
+            )}
+
+            {isPaymentModalOpen && (
+                <LedgerPaymentModal
+                    isOpen={isPaymentModalOpen}
+                    onClose={() => setIsPaymentModalOpen(false)}
+                    clientId={id as string}
+                    onSuccess={fetchClient}
                 />
             )}
         </div>

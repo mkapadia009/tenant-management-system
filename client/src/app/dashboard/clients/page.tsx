@@ -83,6 +83,8 @@ export default function ClientsPage() {
                             <TableHead>Name</TableHead>
                             <TableHead>Email</TableHead>
                             <TableHead>Phone</TableHead>
+                            <TableHead>Subscription End</TableHead>
+                            <TableHead>Balance</TableHead>
                             <TableHead>Status</TableHead>
                             <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
@@ -94,6 +96,16 @@ export default function ClientsPage() {
                                     <TableCell className="font-medium">{client.name}</TableCell>
                                     <TableCell>{client.email}</TableCell>
                                     <TableCell>{client.phone || '-'}</TableCell>
+                                    <TableCell>
+                                        {client.subscriptions?.[0]?.endDate
+                                            ? new Date(client.subscriptions[0].endDate).toLocaleDateString()
+                                            : <span className="text-gray-400 italic">No Plan</span>}
+                                    </TableCell>
+                                    <TableCell>
+                                        <span className={`font-mono font-medium ${client.pendingBalance > 0 ? 'text-red-600' : 'text-slate-500'}`}>
+                                            ₹{Number(client.pendingBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                        </span>
+                                    </TableCell>
                                     <TableCell>
                                         <Badge variant={client.status === 'ACTIVE' ? 'success' : 'destructive'}>
                                             {client.status || 'ACTIVE'}
