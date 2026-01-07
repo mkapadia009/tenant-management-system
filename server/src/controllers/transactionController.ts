@@ -29,11 +29,13 @@ export const createTransaction = async (req: Request, res: Response): Promise<vo
 
 export const getTransactions = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { clientId, status } = req.query;
+        const { clientId, status, paymentId, providerTransactionId } = req.query;
 
         const whereClause: any = {};
         if (clientId) whereClause.clientId = String(clientId);
         if (status) whereClause.status = String(status);
+        if (paymentId) whereClause.paymentId = { contains: String(paymentId), mode: 'insensitive' };
+        if (providerTransactionId) whereClause.providerTransactionId = { contains: String(providerTransactionId), mode: 'insensitive' };
 
         const transactions = await prisma.transaction.findMany({
             where: whereClause,

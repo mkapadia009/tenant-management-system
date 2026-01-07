@@ -438,6 +438,7 @@ export default function ClientDetailsPage() {
                                         <TableRow>
                                             <TableHead>Date</TableHead>
                                             <TableHead>Type</TableHead>
+                                            <TableHead>Ref IDs</TableHead>
                                             <TableHead>Description</TableHead>
                                             <TableHead>Status</TableHead>
                                             <TableHead className="text-right">Amount</TableHead>
@@ -448,6 +449,11 @@ export default function ClientDetailsPage() {
                                             <TableRow key={tx.id}>
                                                 <TableCell>{new Date(tx.transactionDate).toLocaleDateString()}</TableCell>
                                                 <TableCell>{tx.type}</TableCell>
+                                                <TableCell className="text-sm text-gray-500">
+                                                    {tx.paymentId && <div className="text-xs"><span className="font-semibold">Pay ID:</span> {tx.paymentId}</div>}
+                                                    {tx.providerTransactionId && <div className="text-xs"><span className="font-semibold">Txn ID:</span> {tx.providerTransactionId}</div>}
+                                                    {!tx.paymentId && !tx.providerTransactionId && <span className="text-xs text-gray-400">-</span>}
+                                                </TableCell>
                                                 <TableCell>{tx.description}</TableCell>
                                                 <TableCell>
                                                     <Badge variant={tx.status === 'CONFIRMED' ? 'success' : tx.status === 'DRAFT' ? 'warning' : 'secondary'}>

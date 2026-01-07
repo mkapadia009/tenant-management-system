@@ -18,6 +18,8 @@ interface Transaction {
     transactionDate: string;
     amountPaid?: string;
     balanceDue?: string;
+    paymentId?: string;
+    providerTransactionId?: string;
 }
 
 export default function TransactionsPage() {
@@ -28,12 +30,16 @@ export default function TransactionsPage() {
     const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
     const [paymentTransaction, setPaymentTransaction] = useState<Transaction | null>(null);
     const [filterStatus, setFilterStatus] = useState('');
+    const [filterPaymentId, setFilterPaymentId] = useState('');
+    const [filterTransactionId, setFilterTransactionId] = useState('');
 
     const fetchTransactions = async () => {
         setLoading(true);
         try {
             const queryParams = new URLSearchParams();
             if (filterStatus) queryParams.append('status', filterStatus);
+            if (filterPaymentId) queryParams.append('paymentId', filterPaymentId);
+            if (filterTransactionId) queryParams.append('providerTransactionId', filterTransactionId);
 
             const res = await api.get(`/transactions?${queryParams.toString()}`);
             setTransactions(res.data);
@@ -46,8 +52,11 @@ export default function TransactionsPage() {
     };
 
     useEffect(() => {
-        fetchTransactions();
-    }, [filterStatus]);
+        const timer = setTimeout(() => {
+            fetchTransactions();
+        }, 500); // Debounce search
+        return () => clearTimeout(timer);
+    }, [filterStatus, filterPaymentId, filterTransactionId]);
 
     const handleStatusUpdate = async (id: string, newStatus: string) => {
         if (!confirm(`Are you sure you want to mark this transaction as ${newStatus}?`)) return;
@@ -97,7 +106,7 @@ export default function TransactionsPage() {
                 </button>
             </div>
 
-            <div className="mb-6 flex gap-4">
+            <div className="mb-6 flex gap-4 flex-wrap">
                 <div className="relative">
                     <Filter className="w-5 h-5 absolute left-3 top-2.5 text-gray-400" />
                     <select
@@ -112,6 +121,26 @@ export default function TransactionsPage() {
                         <option value="CANCELLED">Cancelled</option>
                     </select>
                 </div>
+                <div className="relative">
+                    <Search className="w-5 h-5 absolute left-3 top-2.5 text-gray-400" />
+                    <input
+                        type="text"
+                        placeholder="Filter by Payment ID"
+                        className="pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        value={filterPaymentId}
+                        onChange={(e) => setFilterPaymentId(e.target.value)}
+                    />
+                </div>
+                <div className="relative">
+                    <Search className="w-5 h-5 absolute left-3 top-2.5 text-gray-400" />
+                    <input
+                        type="text"
+                        placeholder="Filter by Transaction ID"
+                        className="pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        value={filterTransactionId}
+                        onChange={(e) => setFilterTransactionId(e.target.value)}
+                    />
+                </div>
             </div>
 
             <div className="bg-white rounded-lg shadow overflow-hidden">
@@ -121,6 +150,7 @@ export default function TransactionsPage() {
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Tenant</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type / Method</th>
+                            <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ref IDs</th>
                             <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
                             <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
                             <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
@@ -144,6 +174,11 @@ export default function TransactionsPage() {
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                         <div className="font-medium">{tx.type}</div>
                                         <div className="text-xs">{tx.method}</div>
+                                    </td>
+                                    <td className="px-6 py-4 text-sm text-gray-500">
+                                        {tx.paymentId && <div className="text-xs"><span className="font-semibold">Pay ID:</span> {tx.paymentId}</div>}
+                                        {tx.providerTransactionId && <div className="text-xs"><span className="font-semibold">Txn ID:</span> {tx.providerTransactionId}</div>}
+                                        {!tx.paymentId && !tx.providerTransactionId && <span className="text-xs text-gray-400">-</span>}
                                     </td>
                                     <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate" title={tx.description}>
                                         {tx.description || '-'}

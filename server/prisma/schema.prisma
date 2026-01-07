@@ -242,6 +242,8 @@ model Transaction {
   status          TransactionStatus @default(UNPAID)
   description     String?
   externalId      String?           @unique // For identifying external transactions (e.g. order_id)
+  paymentId       String?           // External Payment ID
+  providerTransactionId String?     // External Transaction ID (distinct from order_id)
   metadata        Json?             // Stores raw payload from external webhook
   
   allocations     TransactionAllocation[]

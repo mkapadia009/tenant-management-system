@@ -9,6 +9,8 @@ interface ExternalTransactionPayload {
     tenant_id: string;
     amount: number | string;
     order_id: string;
+    payment_id?: string;
+    transaction_id?: string;
     type?: string; // 'PAYMENT' or 'CHARGE'
     status?: string; // e.g. 'paid'
     percentage?: number | string; // Optional if it's a payment
@@ -103,6 +105,8 @@ export const handleExternalTransaction = async (req: Request, res: Response): Pr
                     balanceDue: commissionAmount,
                     description: `Commission for Order ${payload.order_id}`,
                     externalId: payload.order_id,
+                    paymentId: payload.payment_id,
+                    providerTransactionId: payload.transaction_id,
                     metadata: payload as any,
                     transactionDate: new Date()
                 }
